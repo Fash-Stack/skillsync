@@ -13,13 +13,6 @@ internal sealed class RegisterHandler(
         RegisterCommand command,
         CancellationToken cancellationToken)
     {
-        var validationResult = RegisterValidator.Validate(command);
-
-        if (validationResult.IsFailure)
-        {
-            return Result.Failure<RegisterResponse>(validationResult.Error);
-        }
-
         var createUserResult = await identityUserService.CreateUserAsync(
             command.Email,
             command.Password,

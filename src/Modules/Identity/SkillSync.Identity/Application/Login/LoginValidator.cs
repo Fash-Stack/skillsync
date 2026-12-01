@@ -1,12 +1,13 @@
 ﻿using System.ComponentModel.DataAnnotations;
 
+using SkillSync.SharedKernel.Messaging;
 using SkillSync.SharedKernel.Results;
 
 namespace SkillSync.Identity.Application.Login;
 
-internal static class LoginValidator
+internal sealed class LoginValidator : ICommandValidator<LoginCommand>
 {
-    public static Result Validate(LoginCommand command)
+    public Result Validate(LoginCommand command)
     {
         if (string.IsNullOrWhiteSpace(command.Email) || !new EmailAddressAttribute().IsValid(command.Email))
         {

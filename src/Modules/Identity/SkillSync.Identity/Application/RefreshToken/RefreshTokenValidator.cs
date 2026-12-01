@@ -1,11 +1,12 @@
 ﻿using SkillSync.Identity.Domain;
+using SkillSync.SharedKernel.Messaging;
 using SkillSync.SharedKernel.Results;
 
 namespace SkillSync.Identity.Application.RefreshToken;
 
-internal static class RefreshTokenValidator
+internal sealed class RefreshTokenValidator : ICommandValidator<RefreshTokenCommand>
 {
-    public static Result Validate(RefreshTokenCommand command)
+    public Result Validate(RefreshTokenCommand command)
     {
         if (string.IsNullOrWhiteSpace(command.RefreshToken))
         {

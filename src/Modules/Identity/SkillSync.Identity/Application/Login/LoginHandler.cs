@@ -1,6 +1,4 @@
-﻿using Microsoft.AspNetCore.Authentication.OAuth;
-
-using SkillSync.Identity.Application.Abstractions;
+﻿using SkillSync.Identity.Application.Abstractions;
 using SkillSync.Identity.Application.Common;
 using SkillSync.Identity.Domain;
 using SkillSync.SharedKernel.Messaging;
@@ -15,11 +13,6 @@ internal sealed class LoginHandler(
 {
     public async Task<Result<AuthTokensResponse>> Handle(LoginCommand command, CancellationToken cancellationToken)
     {
-        var validationResult = LoginValidator.Validate(command);
-
-        if (validationResult.IsFailure)
-            return Result.Failure<AuthTokensResponse>(validationResult.Error);
-                
         var userResult = await identityUserService.FindUserByEmailAsync(command.Email, cancellationToken);
 
         if (userResult.IsFailure)

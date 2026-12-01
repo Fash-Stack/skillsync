@@ -1,11 +1,13 @@
 ﻿using System.ComponentModel.DataAnnotations;
+
+using SkillSync.SharedKernel.Messaging;
 using SkillSync.SharedKernel.Results;
 
 namespace SkillSync.Identity.Application.Register;
 
-internal static class RegisterValidator
+internal sealed class RegisterValidator : ICommandValidator<RegisterCommand>
 {
-    public static Result Validate(RegisterCommand command)
+    public Result Validate(RegisterCommand command)
     {
         if (string.IsNullOrWhiteSpace(command.Email) ||
              !new EmailAddressAttribute().IsValid(command.Email))

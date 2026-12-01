@@ -62,6 +62,9 @@ public static class IdentityModule
         services.AddScoped<ICommandHandler<LoginCommand, AuthTokensResponse>, LoginHandler>();
         services.AddScoped<ICommandHandler<RefreshTokenCommand, AuthTokensResponse>, RefreshTokenHandler>();
         services.AddScoped<ICommandHandler<LogoutCommand>, LogoutHandler>();
+        services.AddScoped<ICommandValidator<RegisterCommand>, RegisterValidator>();
+        services.AddScoped<ICommandValidator<LoginCommand>, LoginValidator>();
+        services.AddScoped<ICommandValidator<RefreshTokenCommand>, RefreshTokenValidator>();
         services.AddScoped<IIdentityApi, IdentityApi>();
         services.AddScoped<IOutboxProcessor, OutboxProcessor>();
 

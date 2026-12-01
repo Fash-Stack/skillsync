@@ -1,6 +1,4 @@
-﻿using System.Windows.Input;
-
-using SkillSync.Identity.Application.Common;
+﻿using SkillSync.Identity.Application.Common;
 using SkillSync.SharedKernel.Messaging;
 
 namespace SkillSync.Identity.Application.Login;

@@ -18,7 +18,7 @@ internal sealed partial class OutboxProcessor(
     public async Task ProcessAsync(CancellationToken cancellationToken)
     {
         var messages = await dbContext.OutboxMessages
-            .Where(messages => messages.ProcessedOnUtc == null)
+            .Where(messages => messages.ProcessedOnUtc == null && messages.Error == null)
             .OrderBy(messages => messages.OccuredAtUtc)
             .Take(20)
             .ToListAsync(cancellationToken);
