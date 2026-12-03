@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 
 using SkillSync.Identity.Infrastructure.Persistence;
 
@@ -15,6 +14,8 @@ public sealed class ApiFactory : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _database =
         new PostgreSqlBuilder("postgres:17-alpine").Build();
+
+    private readonly Dictionary<string, string?> _previousEnvironment = [];
 
     private WebApplicationFactory<Program> _factory = null!;
 
@@ -34,22 +35,18 @@ public sealed class ApiFactory : IAsyncLifetime
             await dbContext.Database.MigrateAsync();
         }
 
+        SetEnvironmentVariable(
+            "ConnectionStrings__DefaultConnection",
+            connectionString);
+        SetEnvironmentVariable("Jwt__Issuer", "SkillSync.IntegrationTests");
+        SetEnvironmentVariable("Jwt__Audience", "SkillSync.IntegrationTests");
+        SetEnvironmentVariable(
+            "Jwt__SecretKey",
+            Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+
         _factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Development");
-                builder.ConfigureAppConfiguration(configuration =>
-                {
-                    configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["ConnectionStrings:DefaultConnection"] = connectionString,
-                        ["Jwt:Issuer"] = "SkillSync.IntegrationTests",
-                        ["Jwt:Audience"] = "SkillSync.IntegrationTests",
-                        ["Jwt:SecretKey"] = Convert.ToBase64String(
-                            RandomNumberGenerator.GetBytes(32))
-                    });
-                });
-            });
+                builder.UseEnvironment("Testing"));
     }
 
     public async Task DisposeAsync()
@@ -57,6 +54,23 @@ public sealed class ApiFactory : IAsyncLifetime
         if (_factory is not null)
             await _factory.DisposeAsync();
 
+        RestoreEnvironmentVariables();
+
         await _database.DisposeAsync();
+    }
+
+    private void SetEnvironmentVariable(string name, string value)
+    {
+        _previousEnvironment[name] = Environment.GetEnvironmentVariable(name);
+
+        Environment.SetEnvironmentVariable(name, value);
+    }
+
+    private void RestoreEnvironmentVariables()
+    {
+        foreach (var (name, value) in _previousEnvironment)
+        {
+            Environment.SetEnvironmentVariable(name, value);
+        }
     }
 }

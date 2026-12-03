@@ -116,6 +116,11 @@ public static class IdentityModule
 
         await using var scope = serviceProvider.CreateAsyncScope();
 
+        var dbContext = scope.ServiceProvider
+            .GetRequiredService<IdentityDbContext>();
+
+        await dbContext.Database.MigrateAsync(cancellationToken);
+
         var roleSeeder = scope.ServiceProvider
             .GetRequiredService<IdentityRoleSeeder>();
 

@@ -31,4 +31,15 @@
     <ProjectReference Include="..\SkillSync.Worker\SkillSync.Worker.csproj" />
   </ItemGroup>
 
+  <Target Name="ExcludeWorkerAppsettingsFromPublish" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(ResolvedFileToPublish.RelativePath)' == 'appsettings.json' and
+                   $([System.String]::new('%(ResolvedFileToPublish.Identity)').Contains('SkillSync.Worker'))" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(ResolvedFileToPublish.RelativePath)' == 'appsettings.Development.json' and
+                   $([System.String]::new('%(ResolvedFileToPublish.Identity)').Contains('SkillSync.Worker'))" />
+    </ItemGroup>
+  </Target>
+
 </Project>
