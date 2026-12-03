@@ -9,6 +9,7 @@ using SkillSync.Catalogue.Domain;
 
 using SkillSync.SharedKernel.Messaging;
 using SkillSync.SharedKernel.Results;
+using SkillSync.SharedKernel.Security;
 
 namespace SkillSync.Catalogue.Endpoints;
 
@@ -19,7 +20,7 @@ internal static class UnpublishCourseEndpoint
         IEndpointFilter resultFilter)
     {
         group.MapPost("/{courseId:guid}/unpublish", UnpublishAsync)
-            .RequireAuthorization()
+            .RequireAuthorization(Policies.RequireInstructorRole)
             .AddEndpointFilter(resultFilter)
             .WithName("UnpublishCourse");
 

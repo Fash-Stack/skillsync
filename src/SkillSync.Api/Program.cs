@@ -65,6 +65,7 @@ builder.Services
             ValidIssuer = builder.Configuration["Jwt:Issuer"],
             ValidAudience = builder.Configuration["Jwt:Audience"],
             IssuerSigningKey = new SymmetricSecurityKey(signingKey),
+            RoleClaimType = "role",
             ClockSkew = TimeSpan.Zero
         };
 

@@ -10,6 +10,7 @@ using SkillSync.Catalogue.Domain;
 
 using SkillSync.SharedKernel.Messaging;
 using SkillSync.SharedKernel.Results;
+using SkillSync.SharedKernel.Security;
 
 namespace SkillSync.Catalogue.Endpoints;
 
@@ -20,7 +21,7 @@ internal static class AddLessonEndpoint
         IEndpointFilter resultFilter)
     {
         group.MapPost("/{courseId:guid}/sections/{sectionId:guid}/lessons", AddAsync)
-            .RequireAuthorization()
+            .RequireAuthorization(Policies.RequireInstructorRole)
             .AddEndpointFilter(resultFilter)
             .WithName("AddLesson");
 

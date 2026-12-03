@@ -1,0 +1,108 @@
+using NSubstitute;
+
+using SkillSync.Catalogue.Application.Abstractions;
+using SkillSync.Catalogue.Application.Browse.GetPublishedCourse;
+using SkillSync.Catalogue.Domain;
+
+namespace SkillSync.Catalogue.UnitTests.Application.Browse.GetPublishedCourse;
+
+public class GetPublishedCourseHandlerTests
+{
+    private readonly ICourseRepository _repository = Substitute.For<ICourseRepository>();
+
+    [Fact]
+    public async Task Handle_WhenCourseDoesNotExist_ReturnsCourseNotFound()
+    {
+        _repository
+            .GetAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns((Course?)null);
+
+        var result = await CreateHandler().Handle(
+            new GetPublishedCourseQuery(Guid.NewGuid(), null, false),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotFound, result.Error);
+    }
+
+    [Fact]
+    public async Task Handle_WhenPublished_ReturnsDetailForAnonymousViewer()
+    {
+        var course = PublishedCourse();
+
+        _repository
+            .GetAsync(course.Id, Arg.Any<CancellationToken>())
+            .Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new GetPublishedCourseQuery(course.Id, null, false),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(course.Id, result.Value.Id);
+        Assert.Equal("Published", result.Value.Status);
+        Assert.Single(result.Value.Sections);
+    }
+
+    [Fact]
+    public async Task Handle_WhenDraftAndViewerIsAnonymous_ReturnsCourseNotFound()
+    {
+        var course = CourseTestData.CreateDraft(Guid.NewGuid());
+
+        _repository
+            .GetAsync(course.Id, Arg.Any<CancellationToken>())
+            .Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new GetPublishedCourseQuery(course.Id, null, false),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotFound, result.Error);
+    }
+
+    [Fact]
+    public async Task Handle_WhenDraftAndViewerIsOwner_ReturnsDetail()
+    {
+        var instructorId = Guid.NewGuid();
+        var course = CourseTestData.CreateDraft(instructorId);
+
+        _repository
+            .GetAsync(course.Id, Arg.Any<CancellationToken>())
+            .Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new GetPublishedCourseQuery(course.Id, instructorId, false),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Draft", result.Value.Status);
+    }
+
+    [Fact]
+    public async Task Handle_WhenDraftAndViewerIsAdmin_ReturnsDetail()
+    {
+        var course = CourseTestData.CreateDraft(Guid.NewGuid());
+
+        _repository
+            .GetAsync(course.Id, Arg.Any<CancellationToken>())
+            .Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new GetPublishedCourseQuery(course.Id, Guid.NewGuid(), true),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Draft", result.Value.Status);
+    }
+
+    private GetPublishedCourseHandler CreateHandler() => new(_repository);
+
+    private static Course PublishedCourse()
+    {
+        var course = CourseTestData.CreatePublishable(Guid.NewGuid());
+        course.Publish(CourseTestData.Now);
+
+        return course;
+    }
+}

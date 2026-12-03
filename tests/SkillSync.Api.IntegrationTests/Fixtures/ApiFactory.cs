@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 
+using SkillSync.Catalogue.Infrastructure.Persistence;
 using SkillSync.Identity.Infrastructure.Persistence;
 
 using Testcontainers.PostgreSql;
@@ -21,6 +22,8 @@ public sealed class ApiFactory : IAsyncLifetime
 
     public HttpClient CreateClient() => _factory.CreateClient();
 
+    public IServiceProvider Services => _factory.Services;
+
     public async Task InitializeAsync()
     {
         await _database.StartAsync();
@@ -29,6 +32,14 @@ public sealed class ApiFactory : IAsyncLifetime
 
         await using (var dbContext = new IdentityDbContext(
             new DbContextOptionsBuilder<IdentityDbContext>()
+                .UseNpgsql(connectionString)
+                .Options))
+        {
+            await dbContext.Database.MigrateAsync();
+        }
+
+        await using (var dbContext = new CatalogueDbContext(
+            new DbContextOptionsBuilder<CatalogueDbContext>()
                 .UseNpgsql(connectionString)
                 .Options))
         {
