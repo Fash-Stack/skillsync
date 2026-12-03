@@ -1,5 +1,116 @@
+using Microsoft.EntityFrameworkCore;
+
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+using SkillSync.Catalogue.Application.Abstractions;
+using SkillSync.Catalogue.Application.Browse.GetPublishedCourse;
+using SkillSync.Catalogue.Application.Browse.ListPublishedCourses;
+using SkillSync.Catalogue.Application.CreateCourse;
+using SkillSync.Catalogue.Application.DeleteCourse;
+using SkillSync.Catalogue.Application.Lessons;
+using SkillSync.Catalogue.Application.PublishCourse;
+using SkillSync.Catalogue.Application.Sections;
+using SkillSync.Catalogue.Application.UnpublishCourse;
+using SkillSync.Catalogue.Application.UpdateCourseDetails;
+using SkillSync.Catalogue.Endpoints;
+using SkillSync.Catalogue.Infrastructure.Outbox;
+using SkillSync.Catalogue.Infrastructure.Persistence;
+
+using SkillSync.SharedKernel.Messaging;
+using SkillSync.SharedKernel.Results;
+using SkillSync.SharedKernel.Security;
+
 namespace SkillSync.Catalogue;
 
 public static class CatalogueModule
 {
+    public static IServiceCollection AddCatalogueModule(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var connectionString = configuration.GetConnectionString("DefaultConnection")
+            ?? throw new InvalidOperationException(
+                "Database connection string 'DefaultConnection' is missing.");
+
+        services.AddScoped<ICourseRepository, CourseRepository>();
+        services.AddScoped<ICourseReadRepository, CourseReadRepository>();
+        services.AddScoped<IOutboxProcessor, OutboxProcessor>();
+
+        services.AddScoped<
+            IQueryHandler<ListPublishedCoursesQuery, PagedResult<CourseListItemResponse>>,
+            ListPublishedCoursesHandler>();
+        services.AddScoped<
+            IQueryHandler<GetPublishedCourseQuery, CourseDetailResponse>,
+            GetPublishedCourseHandler>();
+
+        services.AddScoped<
+            ICommandHandler<CreateCourseCommand, CreateCourseResponse>, CreateCourseHandler>();
+        services.AddScoped<
+            ICommandHandler<UpdateCourseDetailsCommand>, UpdateCourseDetailsHandler>();
+        services.AddScoped<ICommandValidator<CreateCourseCommand>, CreateCourseValidator>();
+        services.AddScoped<
+            ICommandValidator<UpdateCourseDetailsCommand>, UpdateCourseDetailsValidator>();
+
+        services.AddScoped<
+            ICommandHandler<AddSectionCommand, AddSectionResponse>, AddSectionHandler>();
+        services.AddScoped<ICommandHandler<RemoveSectionCommand>, RemoveSectionHandler>();
+        services.AddScoped<ICommandHandler<MoveSectionCommand>, MoveSectionHandler>();
+        services.AddScoped<ICommandValidator<AddSectionCommand>, AddSectionValidator>();
+        services.AddScoped<ICommandValidator<MoveSectionCommand>, MoveSectionValidator>();
+
+        services.AddScoped<
+            ICommandHandler<AddLessonCommand, AddLessonResponse>, AddLessonHandler>();
+        services.AddScoped<ICommandHandler<RemoveLessonCommand>, RemoveLessonHandler>();
+        services.AddScoped<ICommandHandler<MoveLessonCommand>, MoveLessonHandler>();
+        services.AddScoped<ICommandValidator<AddLessonCommand>, AddLessonValidator>();
+        services.AddScoped<ICommandValidator<MoveLessonCommand>, MoveLessonValidator>();
+
+        services.AddScoped<ICommandHandler<PublishCourseCommand>, PublishCourseHandler>();
+        services.AddScoped<ICommandHandler<UnpublishCourseCommand>, UnpublishCourseHandler>();
+        services.AddScoped<ICommandHandler<DeleteCourseCommand>, DeleteCourseHandler>();
+
+        services.AddDbContext<CatalogueDbContext>(options =>
+        {
+            options.UseNpgsql(connectionString);
+        });
+
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy(Policies.RequireInstructorRole, policy =>
+                policy.RequireRole(Roles.Instructor));
+        });
+
+        return services;
+    }
+
+    public static async Task InitializeAsync(
+        this IServiceProvider serviceProvider,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(serviceProvider);
+
+        await using var scope = serviceProvider.CreateAsyncScope();
+
+        var dbContext = scope.ServiceProvider
+            .GetRequiredService<CatalogueDbContext>();
+
+        await dbContext.Database.MigrateAsync(cancellationToken);
+    }
+
+    public static IEndpointRouteBuilder MapCatalogueEndpoints(
+        this IEndpointRouteBuilder endpoints,
+        IEndpointFilter resultFilter)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(resultFilter);
+
+        return CatalogueEndpoints.MapCatalogueEndpointsInternal(endpoints, resultFilter);
+    }
 }
