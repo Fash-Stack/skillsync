@@ -7,6 +7,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using SkillSync.Catalogue.Application.Abstractions;
+using SkillSync.Catalogue.Application.Browse.GetPublishedCourse;
+using SkillSync.Catalogue.Application.Browse.ListPublishedCourses;
 using SkillSync.Catalogue.Application.CreateCourse;
 using SkillSync.Catalogue.Application.DeleteCourse;
 using SkillSync.Catalogue.Application.Lessons;
@@ -19,6 +21,7 @@ using SkillSync.Catalogue.Infrastructure.Outbox;
 using SkillSync.Catalogue.Infrastructure.Persistence;
 
 using SkillSync.SharedKernel.Messaging;
+using SkillSync.SharedKernel.Results;
 using SkillSync.SharedKernel.Security;
 
 namespace SkillSync.Catalogue;
@@ -37,7 +40,15 @@ public static class CatalogueModule
                 "Database connection string 'DefaultConnection' is missing.");
 
         services.AddScoped<ICourseRepository, CourseRepository>();
+        services.AddScoped<ICourseReadRepository, CourseReadRepository>();
         services.AddScoped<IOutboxProcessor, OutboxProcessor>();
+
+        services.AddScoped<
+            IQueryHandler<ListPublishedCoursesQuery, PagedResult<CourseListItemResponse>>,
+            ListPublishedCoursesHandler>();
+        services.AddScoped<
+            IQueryHandler<GetPublishedCourseQuery, CourseDetailResponse>,
+            GetPublishedCourseHandler>();
 
         services.AddScoped<
             ICommandHandler<CreateCourseCommand, CreateCourseResponse>, CreateCourseHandler>();

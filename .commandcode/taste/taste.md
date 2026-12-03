@@ -7,3 +7,4 @@
 
 ## Code Style
 - Follows the Identity module's file separation convention exactly in all modules: every command, response, handler, validator, and domain entity lives in its own file (no fat multi-type files); each endpoint gets its own file containing only its route, handler method, and request record. Confidence: 0.9
+- Avoid source-generator-dependent constructs like `[GeneratedRegex]` partial methods — the user's IDE/compiler flags them before generation runs and they surfaced as build errors the user had to report; prefer plain explicit code (e.g. simple character/length checks) unless the pattern is already established in the repo. Confidence: 0.7
