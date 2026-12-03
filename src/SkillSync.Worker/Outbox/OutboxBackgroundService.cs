@@ -19,10 +19,13 @@ internal sealed class OutboxBackgroundService(
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
 
-                var processor = scope.ServiceProvider
-                    .GetRequiredService<IOutboxProcessor>();
+                var processors = scope.ServiceProvider
+                    .GetServices<IOutboxProcessor>();
 
-                await processor.ProcessAsync(stoppingToken);
+                foreach (var processor in processors)
+                {
+                    await processor.ProcessAsync(stoppingToken);
+                }
             }
             catch (OperationCanceledException)
                 when (stoppingToken.IsCancellationRequested)

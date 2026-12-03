@@ -5,6 +5,7 @@ using SkillSync.Worker;
 
 using SkillSync.Api.Http;
 using SkillSync.Api.Messaging;
+using SkillSync.Catalogue;
 using SkillSync.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -72,6 +73,7 @@ builder.Services
 builder.Services.AddAuthorization();
 
 builder.Services.AddIdentityModule(builder.Configuration);
+builder.Services.AddCatalogueModule(builder.Configuration);
 builder.Services.AddSkillSyncWorker();
 builder.Services.AddCommandDecorators();
 
@@ -79,7 +81,8 @@ var app = builder.Build();
 
 app.MapIdentityEndpoints(new ResultEndpointFilter());
 
-await app.Services.InitializeAsync();
+await IdentityModule.InitializeAsync(app.Services);
+await CatalogueModule.InitializeAsync(app.Services);
 
 if (app.Environment.IsDevelopment())
 {
