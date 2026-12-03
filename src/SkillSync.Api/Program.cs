@@ -80,6 +80,7 @@ builder.Services.AddCommandDecorators();
 var app = builder.Build();
 
 app.MapIdentityEndpoints(new ResultEndpointFilter());
+app.MapCatalogueEndpoints(new ResultEndpointFilter());
 
 await IdentityModule.InitializeAsync(app.Services);
 await CatalogueModule.InitializeAsync(app.Services);
