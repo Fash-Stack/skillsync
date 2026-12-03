@@ -1,15 +1,10 @@
-using System.Text.RegularExpressions;
-
 using SkillSync.SharedKernel.Messaging;
 using SkillSync.SharedKernel.Results;
 
 namespace SkillSync.Catalogue.Application.CreateCourse;
 
-internal sealed partial class CreateCourseValidator : ICommandValidator<CreateCourseCommand>
+internal sealed class CreateCourseValidator : ICommandValidator<CreateCourseCommand>
 {
-    [GeneratedRegex("^[A-Za-z]{3}$")]
-    private static partial Regex CurrencyRegex();
-
     public Result Validate(CreateCourseCommand command)
     {
         if (string.IsNullOrWhiteSpace(command.Title) || command.Title.Length > 200)
@@ -26,7 +21,7 @@ internal sealed partial class CreateCourseValidator : ICommandValidator<CreateCo
                 "The price must not be negative."));
         }
 
-        if (!CurrencyRegex().IsMatch(command.Currency))
+        if (command.Currency.Length != 3 || !command.Currency.All(char.IsLetter))
         {
             return Result.Failure(DomainError.Validation(
                 "Catalogue.InvalidCurrency",

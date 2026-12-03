@@ -8,7 +8,6 @@ using SkillSync.Catalogue.Domain;
 using SkillSync.Catalogue.Domain.Events;
 using SkillSync.Catalogue.Infrastructure.Outbox;
 
-using SkillSync.SharedKernel.Domain;
 using SkillSync.SharedKernel.Messaging;
 
 namespace SkillSync.Catalogue.Infrastructure.Persistence;

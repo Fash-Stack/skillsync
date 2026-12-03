@@ -9,5 +9,3 @@ internal sealed record CreateCourseCommand(
     string Currency,
     string Level,
     string Language) : ICommand<CreateCourseResponse>;
-
-internal sealed record CreateCourseResponse(Guid CourseId);

@@ -13,9 +13,19 @@ internal static class CatalogueEndpoints
         var coursesGroup = endpoints.MapGroup("/courses")
             .WithTags("Catalogue");
 
-        coursesGroup.MapCourseEndpoints(resultFilter);
-        coursesGroup.MapSectionEndpoints(resultFilter);
-        coursesGroup.MapLessonEndpoints(resultFilter);
+        coursesGroup.MapCreateCourseEndpoint(resultFilter);
+        coursesGroup.MapUpdateCourseDetailsEndpoint(resultFilter);
+        coursesGroup.MapDeleteCourseEndpoint(resultFilter);
+        coursesGroup.MapPublishCourseEndpoint(resultFilter);
+        coursesGroup.MapUnpublishCourseEndpoint(resultFilter);
+
+        coursesGroup.MapAddSectionEndpoint(resultFilter);
+        coursesGroup.MapRemoveSectionEndpoint(resultFilter);
+        coursesGroup.MapMoveSectionEndpoint(resultFilter);
+
+        coursesGroup.MapAddLessonEndpoint(resultFilter);
+        coursesGroup.MapRemoveLessonEndpoint(resultFilter);
+        coursesGroup.MapMoveLessonEndpoint(resultFilter);
 
         return coursesGroup;
     }
