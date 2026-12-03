@@ -14,11 +14,23 @@ namespace SkillSync.Catalogue.Infrastructure.Persistence;
 
 internal sealed class CourseRepository(CatalogueDbContext dbContext) : ICourseRepository
 {
-    public Task<Course?> GetAsync(Guid courseId, CancellationToken cancellationToken) =>
-        dbContext.Courses
+    private readonly HashSet<Guid> _persistedSectionIds = [];
+    private readonly HashSet<Guid> _persistedLessonIds = [];
+
+    public async Task<Course?> GetAsync(Guid courseId, CancellationToken cancellationToken)
+    {
+        var course = await dbContext.Courses
             .Include(course => course.Sections)
                 .ThenInclude(section => section.Lessons)
             .FirstOrDefaultAsync(course => course.Id == courseId, cancellationToken);
+
+        if (course is not null)
+        {
+            RememberPersistedChildren(course);
+        }
+
+        return course;
+    }
 
     public void Add(Course course) => dbContext.Courses.Add(course);
 
@@ -27,8 +39,41 @@ internal sealed class CourseRepository(CatalogueDbContext dbContext) : ICourseRe
     public async Task SaveChangesAsync(Course course, CancellationToken cancellationToken)
     {
         EnqueueIntegrationEvents(course);
+        MarkNewChildrenAsAdded(course);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private void RememberPersistedChildren(Course course)
+    {
+        foreach (var section in course.Sections)
+        {
+            _persistedSectionIds.Add(section.Id);
+
+            foreach (var lesson in section.Lessons)
+            {
+                _persistedLessonIds.Add(lesson.Id);
+            }
+        }
+    }
+
+    private void MarkNewChildrenAsAdded(Course course)
+    {
+        foreach (var section in course.Sections)
+        {
+            if (!_persistedSectionIds.Contains(section.Id))
+            {
+                dbContext.Set<Section>().Add(section);
+            }
+
+            foreach (var lesson in section.Lessons)
+            {
+                if (!_persistedLessonIds.Contains(lesson.Id))
+                {
+                    dbContext.Set<Lesson>().Add(lesson);
+                }
+            }
+        }
     }
 
     private void EnqueueIntegrationEvents(Course course)
