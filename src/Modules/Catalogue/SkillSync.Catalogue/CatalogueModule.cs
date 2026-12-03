@@ -16,9 +16,11 @@ using SkillSync.Catalogue.Application.PublishCourse;
 using SkillSync.Catalogue.Application.Sections;
 using SkillSync.Catalogue.Application.UnpublishCourse;
 using SkillSync.Catalogue.Application.UpdateCourseDetails;
+using SkillSync.Catalogue.Contracts;
 using SkillSync.Catalogue.Endpoints;
 using SkillSync.Catalogue.Infrastructure.Outbox;
 using SkillSync.Catalogue.Infrastructure.Persistence;
+using SkillSync.Catalogue.Infrastructure.PublicApi;
 
 using SkillSync.SharedKernel.Messaging;
 using SkillSync.SharedKernel.Results;
@@ -41,6 +43,7 @@ public static class CatalogueModule
 
         services.AddScoped<ICourseRepository, CourseRepository>();
         services.AddScoped<ICourseReadRepository, CourseReadRepository>();
+        services.AddScoped<ICatalogueApi, CatalogueApi>();
         services.AddScoped<IOutboxProcessor, OutboxProcessor>();
 
         services.AddScoped<
