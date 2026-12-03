@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: skillsync
+      POSTGRES_PASSWORD: skillsync
+      POSTGRES_DB: skillsync
+    ports:
+      - "5432:5432"
+    volumes:
+      - skillsync-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U skillsync -d skillsync"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=skillsync;Username=skillsync;Password=skillsync
+      Jwt__Issuer: SkillSync.Api
+      Jwt__Audience: SkillSync.Api
+      Jwt__SecretKey: ${JWT__SECRET_KEY:?Set JWT__SECRET_KEY in .env}
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  skillsync-pgdata:
