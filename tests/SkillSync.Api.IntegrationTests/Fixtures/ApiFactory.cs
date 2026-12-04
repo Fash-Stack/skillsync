@@ -13,6 +13,8 @@ namespace SkillSync.Api.IntegrationTests.Fixtures;
 
 public sealed class ApiFactory : IAsyncLifetime
 {
+    public const string AllowedOrigin = "https://web.example.com";
+
     private readonly PostgreSqlContainer _database =
         new PostgreSqlBuilder("postgres:17-alpine").Build();
 
@@ -54,6 +56,7 @@ public sealed class ApiFactory : IAsyncLifetime
         SetEnvironmentVariable(
             "Jwt__SecretKey",
             Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+        SetEnvironmentVariable("Cors__AllowedOrigins__0", AllowedOrigin);
 
         _factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>

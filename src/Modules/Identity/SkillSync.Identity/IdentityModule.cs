@@ -1,3 +1,4 @@
+using System.Net;
 using System.Threading.RateLimiting;
 
 using Microsoft.AspNetCore.Builder;
@@ -29,6 +30,8 @@ namespace SkillSync.Identity;
 public static class IdentityModule
 {
     internal const string RegistrationRateLimitPolicy = "registration";
+    internal const string LoginRateLimitPolicy = "login";
+    internal const string RefreshRateLimitPolicy = "refresh";
     public static IServiceCollection AddIdentityModule(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -91,21 +94,45 @@ public static class IdentityModule
 
             options.AddPolicy(
                 RegistrationRateLimitPolicy,
-                httpContext =>
-                    RateLimitPartition.GetFixedWindowLimiter(
-                        partitionKey:
-                            httpContext.Connection.RemoteIpAddress?.ToString()
-                            ?? "unknown",
-                        factory: _ => new FixedWindowRateLimiterOptions
-                        {
-                            PermitLimit = 5,
-                            Window = TimeSpan.FromMinutes(1),
-                            QueueLimit = 0,
-                            AutoReplenishment = true
-                        }));
+                httpContext => CreateFixedWindowPartition(httpContext, permitLimit: 5));
+
+            options.AddPolicy(
+                LoginRateLimitPolicy,
+                httpContext => CreateFixedWindowPartition(httpContext, permitLimit: 10));
+
+            options.AddPolicy(
+                RefreshRateLimitPolicy,
+                httpContext => CreateFixedWindowPartition(httpContext, permitLimit: 10));
         });
 
         return services;
+    }
+
+    private static RateLimitPartition<string> CreateFixedWindowPartition(
+        HttpContext httpContext,
+        int permitLimit)
+    {
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: GetClientIp(httpContext),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    }
+
+    private static string GetClientIp(HttpContext httpContext)
+    {
+        var cloudflareAddress = httpContext.Request.Headers["CF-Connecting-IP"].ToString();
+
+        if (IPAddress.TryParse(cloudflareAddress, out var address))
+        {
+            return address.ToString();
+        }
+
+        return httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
     }
 
     public static async Task InitializeAsync(

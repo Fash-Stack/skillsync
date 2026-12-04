@@ -18,6 +18,7 @@ internal static class LoginEndpoints
     {
         group.MapPost("/login", LoginAsync)
             .AllowAnonymous()
+            .RequireRateLimiting(IdentityModule.LoginRateLimitPolicy)
             .AddEndpointFilter(resultFilter)
             .WithName("Login");
 

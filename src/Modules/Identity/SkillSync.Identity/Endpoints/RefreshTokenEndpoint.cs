@@ -18,6 +18,7 @@ internal static class RefreshTokenEndpoint
     {
         group.MapPost("/refresh", RefreshTokenAsync)
             .AllowAnonymous()
+            .RequireRateLimiting(IdentityModule.RefreshRateLimitPolicy)
             .AddEndpointFilter(resultFilter)
             .WithName("RefreshToken");
 
