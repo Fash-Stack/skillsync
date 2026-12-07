@@ -3,10 +3,12 @@
 using Microsoft.AspNetCore.Identity;
 
 using SkillSync.Identity.Application.Abstractions;
+using SkillSync.Identity.Application.Common;
 using SkillSync.Identity.Contracts.Events;
 using SkillSync.Identity.Domain;
 using SkillSync.Identity.Infrastructure.Outbox;
 using SkillSync.Identity.Infrastructure.Persistence;
+using SkillSync.SharedKernel.Messaging;
 using SkillSync.SharedKernel.Results;
 
 namespace SkillSync.Identity.Infrastructure.Identity;
@@ -58,17 +60,7 @@ internal sealed class IdentityUserService(
             return Result.Failure<Guid>(IdentityErrors.RoleAssignmentFailed);
         }
 
-        var integrationEvent= new UserRegisteredIntegrationEvent(
-            user.Id,
-            user.Email,
-            DateTimeOffset.UtcNow);
-
-        var outboxMessage = OutboxMessage.Create(
-            typeof(UserRegisteredIntegrationEvent).FullName!,
-            JsonSerializer.Serialize(integrationEvent),
-            integrationEvent.OccuredOnUtc);
-
-        dbContext.OutboxMessages.Add(outboxMessage);
+        AddOutboxMessage(new UserRegisteredIntegrationEvent(user.Id));
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -89,6 +81,34 @@ internal sealed class IdentityUserService(
             return Result.Failure<Guid>(IdentityErrors.UserNotFound);
 
         return Result.Success(user.Id);
+    }
+
+    public async Task<Result<UserEmailState>> GetEmailStateAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var user = await userManager.FindByIdAsync(userId.ToString());
+
+        if (user is null)
+            return Result.Failure<UserEmailState>(IdentityErrors.UserNotFound);
+
+        return Result.Success(ToEmailState(user));
+    }
+
+    public async Task<Result<UserEmailState>> FindEmailStateByEmailAsync(
+        string email,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var user = await userManager.FindByEmailAsync(email);
+
+        if (user is null)
+            return Result.Failure<UserEmailState>(IdentityErrors.UserNotFound);
+
+        return Result.Success(ToEmailState(user));
     }
 
     public async Task<Result<bool>> CheckPasswordAsync(
@@ -157,5 +177,132 @@ internal sealed class IdentityUserService(
             return Result.Failure(IdentityErrors.RoleAssignmentFailed);
 
         return Result.Success();
+    }
+
+    public async Task<Result<string>> GenerateEmailConfirmationTokenAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var userResult = await FindUserAsync(userId, cancellationToken);
+
+        if (userResult.IsFailure)
+            return Result.Failure<string>(userResult.Error);
+
+        var token = await userManager.GenerateEmailConfirmationTokenAsync(userResult.Value);
+
+        return Result.Success(token);
+    }
+
+    public async Task<Result<string>> GeneratePasswordResetTokenAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var userResult = await FindUserAsync(userId, cancellationToken);
+
+        if (userResult.IsFailure)
+            return Result.Failure<string>(userResult.Error);
+
+        var token = await userManager.GeneratePasswordResetTokenAsync(userResult.Value);
+
+        return Result.Success(token);
+    }
+
+    public async Task<Result> ConfirmEmailAsync(
+        Guid userId,
+        string token,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+            return Result.Failure(IdentityErrors.InvalidEmailConfirmationLink);
+
+        var userResult = await FindUserAsync(userId, cancellationToken);
+
+        if (userResult.IsFailure)
+            return Result.Failure(IdentityErrors.InvalidEmailConfirmationLink);
+
+        var result = await userManager.ConfirmEmailAsync(userResult.Value, token);
+
+        if (!result.Succeeded)
+            return Result.Failure(IdentityErrors.InvalidEmailConfirmationLink);
+
+        return Result.Success();
+    }
+
+    public async Task<Result> ResetPasswordAsync(
+        Guid userId,
+        string token,
+        string newPassword,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+            return Result.Failure(IdentityErrors.InvalidPasswordResetLink);
+
+        var userResult = await FindUserAsync(userId, cancellationToken);
+
+        if (userResult.IsFailure)
+            return Result.Failure(IdentityErrors.InvalidPasswordResetLink);
+
+        var result = await userManager.ResetPasswordAsync(userResult.Value, token, newPassword);
+
+        if (!result.Succeeded)
+            return Result.Failure(IdentityErrors.InvalidPasswordResetLink);
+
+        return Result.Success();
+    }
+
+    public async Task<Result> QueueEmailConfirmationAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        AddOutboxMessage(new EmailConfirmationRequestedIntegrationEvent(userId));
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return Result.Success();
+    }
+
+    public async Task<Result> QueuePasswordResetAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        AddOutboxMessage(new PasswordResetRequestedIntegrationEvent(userId));
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return Result.Success();
+    }
+
+    private async Task<Result<ApplicationUser>> FindUserAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var user = await userManager.FindByIdAsync(userId.ToString());
+
+        if (user is null)
+            return Result.Failure<ApplicationUser>(IdentityErrors.UserNotFound);
+
+        return Result.Success(user);
+    }
+
+    private static UserEmailState ToEmailState(ApplicationUser user)
+    {
+        return new UserEmailState(user.Id, user.Email ?? string.Empty, user.EmailConfirmed);
+    }
+
+    private void AddOutboxMessage<TIntegrationEvent>(TIntegrationEvent integrationEvent)
+        where TIntegrationEvent : IIntegrationEvent
+    {
+        var outboxMessage = OutboxMessage.Create(
+            typeof(TIntegrationEvent).FullName!,
+            JsonSerializer.Serialize(integrationEvent),
+            DateTimeOffset.UtcNow);
+
+        dbContext.OutboxMessages.Add(outboxMessage);
     }
 }

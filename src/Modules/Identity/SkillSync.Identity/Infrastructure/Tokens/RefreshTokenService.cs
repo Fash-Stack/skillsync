@@ -144,6 +144,32 @@ internal sealed class RefreshTokenService(
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task RevokeAllForUserAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var nowUtc = DateTimeOffset.UtcNow;
+
+        var activeTokens = await dbContext.RefreshTokens
+            .Where(token =>
+                token.UserId == userId &&
+                token.RevokedAtUtc == null &&
+                token.ExpiresAtUtc > nowUtc)
+            .ToListAsync(cancellationToken);
+
+        if (activeTokens.Count == 0)
+            return;
+
+        foreach (var token in activeTokens)
+        {
+            token.Revoke(nowUtc);
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
     private static string GenerateRawToken()
     {
         var randomBytes = RandomNumberGenerator.GetBytes(64);

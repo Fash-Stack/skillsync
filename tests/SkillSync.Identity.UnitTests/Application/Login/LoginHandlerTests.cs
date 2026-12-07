@@ -1,6 +1,7 @@
 using NSubstitute;
 
 using SkillSync.Identity.Application.Abstractions;
+using SkillSync.Identity.Application.Common;
 using SkillSync.Identity.Application.Login;
 using SkillSync.Identity.Domain;
 using SkillSync.SharedKernel.Results;
@@ -97,6 +98,32 @@ public class LoginHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WhenEmailIsNotConfirmed_ReturnsEmailNotConfirmed()
+    {
+        var userId = Guid.NewGuid();
+
+        _identityUserService
+            .FindUserByEmailAsync("student@example.com", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(Result.Success(userId)));
+
+        _identityUserService
+            .CheckPasswordAsync(userId, "Password1!", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(Result.Success(true)));
+
+        _identityUserService
+            .GetEmailStateAsync(userId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(Result.Success(
+                new UserEmailState(userId, "student@example.com", false))));
+
+        var result = await CreateHandler().Handle(
+            new LoginCommand("student@example.com", "Password1!"),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(IdentityErrors.EmailNotConfirmed, result.Error);
+    }
+
+    [Fact]
     public async Task Handle_WithValidCredentials_ReturnsTokens()
     {
         var userId = Guid.NewGuid();
@@ -108,6 +135,11 @@ public class LoginHandlerTests
         _identityUserService
             .CheckPasswordAsync(userId, "Password1!", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(Result.Success(true)));
+
+        _identityUserService
+            .GetEmailStateAsync(userId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(Result.Success(
+                new UserEmailState(userId, "student@example.com", true))));
 
         _identityUserService
             .GetUserRoleAsync(userId, Arg.Any<CancellationToken>())

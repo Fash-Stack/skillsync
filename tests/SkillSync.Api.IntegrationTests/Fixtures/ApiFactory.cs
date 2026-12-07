@@ -1,11 +1,16 @@
 using System.Security.Cryptography;
 
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 using SkillSync.Catalogue.Infrastructure.Persistence;
+using SkillSync.Identity.Infrastructure.Email;
+using SkillSync.Identity.Infrastructure.Identity;
 using SkillSync.Identity.Infrastructure.Persistence;
+using SkillSync.SharedKernel.Messaging;
 
 using Testcontainers.PostgreSql;
 
@@ -14,6 +19,7 @@ namespace SkillSync.Api.IntegrationTests.Fixtures;
 public sealed class ApiFactory : IAsyncLifetime
 {
     public const string AllowedOrigin = "https://web.example.com";
+    public const string WebAppBaseUrl = "http://localhost:3000";
 
     private readonly PostgreSqlContainer _database =
         new PostgreSqlBuilder("postgres:17-alpine").Build();
@@ -25,6 +31,8 @@ public sealed class ApiFactory : IAsyncLifetime
     public HttpClient CreateClient() => _factory.CreateClient();
 
     public IServiceProvider Services => _factory.Services;
+
+    internal FakeEmailStore Emails => Services.GetRequiredService<FakeEmailStore>();
 
     public async Task InitializeAsync()
     {
@@ -57,10 +65,11 @@ public sealed class ApiFactory : IAsyncLifetime
             "Jwt__SecretKey",
             Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         SetEnvironmentVariable("Cors__AllowedOrigins__0", AllowedOrigin);
+        SetEnvironmentVariable("Email__Provider", "Fake");
+        SetEnvironmentVariable("Email__WebAppBaseUrl", WebAppBaseUrl);
+        SetEnvironmentVariable("Outbox__RunInBackground", "false");
 
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-                builder.UseEnvironment("Testing"));
+        _factory = CreateFactory();
     }
 
     public async Task DisposeAsync()
@@ -71,6 +80,48 @@ public sealed class ApiFactory : IAsyncLifetime
         RestoreEnvironmentVariables();
 
         await _database.DisposeAsync();
+    }
+
+    public async Task RestartAsync()
+    {
+        await _factory.DisposeAsync();
+
+        _factory = CreateFactory();
+    }
+
+    public async Task ProcessOutboxAsync()
+    {
+        using var scope = Services.CreateScope();
+
+        var processors = scope.ServiceProvider.GetServices<IOutboxProcessor>();
+
+        foreach (var processor in processors)
+            await processor.ProcessAsync(CancellationToken.None);
+    }
+
+    public async Task ConfirmUserAsync(string email)
+    {
+        using var scope = Services.CreateScope();
+
+        var userManager = scope.ServiceProvider
+            .GetRequiredService<UserManager<ApplicationUser>>();
+
+        var user = await userManager.FindByEmailAsync(email);
+
+        Assert.NotNull(user);
+
+        user!.EmailConfirmed = true;
+
+        var result = await userManager.UpdateAsync(user);
+
+        Assert.True(result.Succeeded);
+    }
+
+    private static WebApplicationFactory<Program> CreateFactory()
+    {
+        return new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+                builder.UseEnvironment("Testing"));
     }
 
     private void SetEnvironmentVariable(string name, string value)

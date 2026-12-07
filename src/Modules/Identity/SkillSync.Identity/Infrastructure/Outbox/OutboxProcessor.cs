@@ -1,12 +1,11 @@
 ﻿using System.Text.Json;
-using SkillSync.SharedKernel.Messaging;
 
 using Microsoft.EntityFrameworkCore;
-
 using Microsoft.Extensions.Logging;
 
 using SkillSync.Identity.Contracts.Events;
 using SkillSync.Identity.Infrastructure.Persistence;
+using SkillSync.SharedKernel.Messaging;
 
 namespace SkillSync.Identity.Infrastructure.Outbox;
 
@@ -29,13 +28,26 @@ internal sealed partial class OutboxProcessor(
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (message.Type != typeof(UserRegisteredIntegrationEvent).FullName)
+                IIntegrationEvent integrationEvent = message.Type switch
                 {
-                    throw new InvalidOperationException($"Unsupported outbox message type: {message.Type}");
-                }
-                    
-                var integrationEvent = JsonSerializer.Deserialize<UserRegisteredIntegrationEvent>(message.Content)
-                    ?? throw new InvalidOperationException("Could not deserialize user registration event.");
+                    var type when type == typeof(UserRegisteredIntegrationEvent).FullName =>
+                        JsonSerializer.Deserialize<UserRegisteredIntegrationEvent>(message.Content)
+                            ?? throw new InvalidOperationException(
+                                "Could not deserialize user registration event."),
+
+                    var type when type == typeof(EmailConfirmationRequestedIntegrationEvent).FullName =>
+                        JsonSerializer.Deserialize<EmailConfirmationRequestedIntegrationEvent>(message.Content)
+                            ?? throw new InvalidOperationException(
+                                "Could not deserialize email confirmation event."),
+
+                    var type when type == typeof(PasswordResetRequestedIntegrationEvent).FullName =>
+                        JsonSerializer.Deserialize<PasswordResetRequestedIntegrationEvent>(message.Content)
+                            ?? throw new InvalidOperationException(
+                                "Could not deserialize password reset event."),
+
+                    _ => throw new InvalidOperationException(
+                        $"Unsupported outbox message type: {message.Type}")
+                };
 
                 await dispatcher.DispatchAsync(integrationEvent, cancellationToken);
 

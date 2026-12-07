@@ -4,12 +4,12 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
-using SkillSync.Worker;
 
 using SkillSync.Api.Http;
 using SkillSync.Api.Messaging;
 using SkillSync.Catalogue;
 using SkillSync.Identity;
+using SkillSync.Worker;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -118,9 +118,9 @@ builder.Services
 
 builder.Services.AddAuthorization();
 
-builder.Services.AddIdentityModule(builder.Configuration);
+builder.Services.AddIdentityModule(builder.Configuration, builder.Environment);
 builder.Services.AddCatalogueModule(builder.Configuration);
-builder.Services.AddSkillSyncWorker();
+builder.Services.AddSkillSyncWorker(builder.Configuration);
 builder.Services.AddCommandDecorators();
 
 var app = builder.Build();

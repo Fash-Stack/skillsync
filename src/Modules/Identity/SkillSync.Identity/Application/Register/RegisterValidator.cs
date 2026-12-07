@@ -1,5 +1,7 @@
 ﻿using System.ComponentModel.DataAnnotations;
 
+using SkillSync.Identity.Application.Common;
+using SkillSync.Identity.Domain;
 using SkillSync.SharedKernel.Messaging;
 using SkillSync.SharedKernel.Results;
 
@@ -12,25 +14,12 @@ internal sealed class RegisterValidator : ICommandValidator<RegisterCommand>
         if (string.IsNullOrWhiteSpace(command.Email) ||
              !new EmailAddressAttribute().IsValid(command.Email))
         {
-            return Result.Failure(DomainError.Validation(
-                "Identity.InvalidEmail",
-                "A valid email address is required."));
+            return Result.Failure(IdentityErrors.InvalidEmail);
         }
 
-        var password = command.Password;
-
-        var isPasswordValid = !string.IsNullOrWhiteSpace(password) &&
-            password.Length >= 8 &&
-            password.Any(char.IsUpper) &&
-            password.Any(char.IsLower) &&
-            password.Any(char.IsDigit) &&
-            password.Any(character => !char.IsLetterOrDigit(character));
-
-        if (!isPasswordValid)
+        if (!PasswordPolicy.IsValid(command.Password))
         {
-            return Result.Failure(DomainError.Validation(
-                "Identity.WeakPassword",
-                "Password must contain at least 8 characters, including uppercase and lowercase letters, a digit, and a special character."));
+            return Result.Failure(IdentityErrors.WeakPassword);
         }
 
         return Result.Success();

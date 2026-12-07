@@ -27,6 +27,8 @@ public class AuthFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.NotNull(registered);
         Assert.NotEqual(Guid.Empty, registered!.UserId);
 
+        await factory.ConfirmUserAsync(email);
+
         var login = await LoginAsync(client, email);
 
         Assert.False(string.IsNullOrWhiteSpace(login.AccessToken));
@@ -68,6 +70,8 @@ public class AuthFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
             new RegisterRequest(email, Password));
 
         Assert.Equal(HttpStatusCode.OK, registerResponse.StatusCode);
+
+        await factory.ConfirmUserAsync(email);
 
         var login = await LoginAsync(client, email);
 

@@ -33,6 +33,14 @@ internal sealed class LoginHandler(
         if (!passwordResult.Value)
             return Result.Failure<AuthTokensResponse>(IdentityErrors.InvalidCredentials);
 
+        var emailStateResult = await identityUserService.GetEmailStateAsync(userId, cancellationToken);
+
+        if (emailStateResult.IsFailure)
+            return Result.Failure<AuthTokensResponse>(IdentityErrors.InvalidCredentials);
+
+        if (!emailStateResult.Value.EmailConfirmed)
+            return Result.Failure<AuthTokensResponse>(IdentityErrors.EmailNotConfirmed);
+
         var rolesResult = await identityUserService.GetUserRoleAsync(userId, cancellationToken);
 
         if (rolesResult.IsFailure)

@@ -115,6 +115,8 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
             Assert.True(addRole.Succeeded);
         }
 
+        await factory.ConfirmUserAsync(email);
+
         var login = await client.PostAsJsonAsync(
             "/auth/login",
             new LoginRequest(email, Password));
