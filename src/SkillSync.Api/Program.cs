@@ -1,14 +1,61 @@
-using System.Text;
+using System.Net;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 
+using SkillSync.Api.Http;
+using SkillSync.Api.Messaging;
+using SkillSync.Catalogue;
+using SkillSync.Identity;
+using SkillSync.Worker;
+
 var builder = WebApplication.CreateBuilder(args);
 
+const string webCorsPolicy = "WebApp";
+
+var allowedOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>() ?? [];
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy(webCorsPolicy, policy =>
+    {
+        if (allowedOrigins.Length == 0)
+        {
+            return;
+        }
+
+        policy
+            .WithOrigins(allowedOrigins)
+            .WithHeaders("Authorization", "Content-Type")
+            .WithMethods("GET", "POST", "PUT", "DELETE");
+    });
+});
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders =
+        ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+
+    foreach (var network in builder.Configuration
+        .GetSection("ForwardedHeaders:KnownNetworks")
+        .Get<string[]>() ?? [])
+    {
+        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+    }
+
+    foreach (var proxy in builder.Configuration
+        .GetSection("ForwardedHeaders:KnownProxies")
+        .Get<string[]>() ?? [])
+    {
+        options.KnownProxies.Add(IPAddress.Parse(proxy));
+    }
+});
+
 builder.Services.AddEndpointsApiExplorer();
-
-
 
 builder.Services.AddSwaggerGen(options =>
 {
@@ -36,6 +83,17 @@ builder.Services.AddSwaggerGen(options =>
         });
 });
 
+var jwtSecretKey = builder.Configuration["Jwt:SecretKey"]
+     ?? throw new InvalidOperationException("JWT signing key is missing.");
+
+var signingKey = Convert.FromBase64String(jwtSecretKey);
+
+if (signingKey.Length < 32)
+{
+    throw new InvalidOperationException(
+        "JWT signing key must contain at least 32 bytes.");
+}
+
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -51,15 +109,27 @@ builder.Services
             
             ValidIssuer = builder.Configuration["Jwt:Issuer"],
             ValidAudience = builder.Configuration["Jwt:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:SecretKey"]!)),
+            IssuerSigningKey = new SymmetricSecurityKey(signingKey),
+            RoleClaimType = "role",
             ClockSkew = TimeSpan.Zero
         };
 
     });
+
 builder.Services.AddAuthorization();
 
+builder.Services.AddIdentityModule(builder.Configuration, builder.Environment);
+builder.Services.AddCatalogueModule(builder.Configuration);
+builder.Services.AddSkillSyncWorker(builder.Configuration);
+builder.Services.AddCommandDecorators();
+
 var app = builder.Build();
+
+app.MapIdentityEndpoints(new ResultEndpointFilter());
+app.MapCatalogueEndpoints(new ResultEndpointFilter());
+
+await IdentityModule.InitializeAsync(app.Services);
+await CatalogueModule.InitializeAsync(app.Services);
 
 if (app.Environment.IsDevelopment())
 {
@@ -67,8 +137,14 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+app.UseForwardedHeaders();
 app.UseHttpsRedirection();
+app.UseRouting();
+app.UseCors(webCorsPolicy);
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.Run();
+
+public partial class Program;
