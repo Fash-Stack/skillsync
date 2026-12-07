@@ -19,8 +19,11 @@ internal static class CatalogueEndpoints
         coursesGroup.MapCreateCourseEndpoint(resultFilter);
         coursesGroup.MapUpdateCourseDetailsEndpoint(resultFilter);
         coursesGroup.MapDeleteCourseEndpoint(resultFilter);
-        coursesGroup.MapPublishCourseEndpoint(resultFilter);
-        coursesGroup.MapUnpublishCourseEndpoint(resultFilter);
+        coursesGroup.MapSubmitCourseEndpoint(resultFilter);
+        coursesGroup.MapApproveCourseEndpoint(resultFilter);
+        coursesGroup.MapReturnCourseEndpoint(resultFilter);
+        coursesGroup.MapArchiveCourseEndpoint(resultFilter);
+        coursesGroup.MapRestoreCourseEndpoint(resultFilter);
 
         coursesGroup.MapAddSectionEndpoint(resultFilter);
         coursesGroup.MapRemoveSectionEndpoint(resultFilter);

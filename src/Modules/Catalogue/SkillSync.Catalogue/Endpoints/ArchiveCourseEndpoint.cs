@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-using SkillSync.Catalogue.Application.UnpublishCourse;
+using SkillSync.Catalogue.Application.ArchiveCourse;
 using SkillSync.Catalogue.Domain;
 
 using SkillSync.SharedKernel.Messaging;
@@ -13,33 +13,33 @@ using SkillSync.SharedKernel.Security;
 
 namespace SkillSync.Catalogue.Endpoints;
 
-internal static class UnpublishCourseEndpoint
+internal static class ArchiveCourseEndpoint
 {
-    internal static RouteGroupBuilder MapUnpublishCourseEndpoint(
+    internal static RouteGroupBuilder MapArchiveCourseEndpoint(
         this RouteGroupBuilder group,
         IEndpointFilter resultFilter)
     {
-        group.MapPost("/{courseId:guid}/unpublish", UnpublishAsync)
-            .RequireAuthorization(Policies.RequireInstructorRole)
+        group.MapPost("/{courseId:guid}/archive", ArchiveAsync)
+            .RequireAuthorization()
             .AddEndpointFilter(resultFilter)
-            .WithName("UnpublishCourse");
+            .WithName("ArchiveCourse");
 
         return group;
     }
 
-    private static async Task<Result> UnpublishAsync(
+    private static async Task<Result> ArchiveAsync(
         Guid courseId,
         ClaimsPrincipal user,
-        ICommandHandler<UnpublishCourseCommand> handler,
+        ICommandHandler<ArchiveCourseCommand> handler,
         CancellationToken cancellationToken)
     {
-        var instructorId = user.GetUserId();
+        var actorId = user.GetUserId();
 
-        if (instructorId is null)
+        if (actorId is null)
             return Result.Failure(CatalogueErrors.MissingSubject);
 
         return await handler.Handle(
-            new UnpublishCourseCommand(courseId, instructorId.Value),
+            new ArchiveCourseCommand(courseId, actorId.Value, user.HasClaim("role", Roles.Admin)),
             cancellationToken);
     }
 }

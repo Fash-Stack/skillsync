@@ -21,8 +21,8 @@ internal sealed partial class OutboxProcessor(
         [typeof(CoursePublishedIntegrationEvent).FullName!] =
             content => JsonSerializer.Deserialize<CoursePublishedIntegrationEvent>(content),
 
-        [typeof(CourseUnpublishedIntegrationEvent).FullName!] =
-            content => JsonSerializer.Deserialize<CourseUnpublishedIntegrationEvent>(content),
+        [typeof(CourseArchivedIntegrationEvent).FullName!] =
+            content => JsonSerializer.Deserialize<CourseArchivedIntegrationEvent>(content),
     };
 
     public async Task ProcessAsync(CancellationToken cancellationToken)

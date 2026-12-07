@@ -45,11 +45,10 @@ public class DeleteCourseHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenCourseIsNotDraft_ReturnsCourseNotDraft()
+    public async Task Handle_WhenCourseIsNotDraft_ReturnsCourseNotDeletable()
     {
         var instructorId = Guid.NewGuid();
-        var course = CourseTestData.CreatePublishable(instructorId);
-        course.Publish(CourseTestData.Now);
+        var course = CourseTestData.CreatePublished(instructorId);
 
         _repository
             .GetAsync(course.Id, Arg.Any<CancellationToken>())
@@ -60,13 +59,13 @@ public class DeleteCourseHandlerTests
             CancellationToken.None);
 
         Assert.True(result.IsFailure);
-        Assert.Equal(CatalogueErrors.CourseNotDraft, result.Error);
+        Assert.Equal(CatalogueErrors.CourseNotDeletable, result.Error);
 
         _repository.DidNotReceive().Remove(Arg.Any<Course>());
     }
 
     [Fact]
-    public async Task Handle_WhenDraft_RemovesAndPersists()
+    public async Task Handle_WhenDraftWasNeverPublished_RemovesAndPersists()
     {
         var instructorId = Guid.NewGuid();
         var course = CourseTestData.CreateDraft(instructorId);
@@ -84,6 +83,29 @@ public class DeleteCourseHandlerTests
         _repository.Received(1).Remove(course);
         await _repository.Received(1)
             .SaveChangesAsync(course, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenDraftWasPublishedBefore_ReturnsCourseNotDeletable()
+    {
+        var instructorId = Guid.NewGuid();
+        var course = CourseTestData.CreatePublished(instructorId);
+        Assert.True(course.Archive(CourseTestData.Now).IsSuccess);
+        Assert.True(course.Restore().IsSuccess);
+        Assert.Equal(CourseStatus.Draft, course.Status);
+
+        _repository
+            .GetAsync(course.Id, Arg.Any<CancellationToken>())
+            .Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new DeleteCourseCommand(course.Id, instructorId),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotDeletable, result.Error);
+
+        _repository.DidNotReceive().Remove(Arg.Any<Course>());
     }
 
     private DeleteCourseHandler CreateHandler() => new(_repository);

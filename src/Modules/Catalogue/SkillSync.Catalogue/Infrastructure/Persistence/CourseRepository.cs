@@ -90,10 +90,11 @@ internal sealed class CourseRepository(CatalogueDbContext dbContext) : ICourseRe
                         published.InstructorId,
                         occuredAtUtc) as IIntegrationEvent,
 
-                CourseUnpublishedDomainEvent unpublished =>
-                    new CourseUnpublishedIntegrationEvent(
-                        unpublished.CourseId,
-                        occuredAtUtc),
+                CourseArchivedDomainEvent archived =>
+                    new CourseArchivedIntegrationEvent(
+                        archived.CourseId,
+                        archived.InstructorId,
+                        occuredAtUtc) as IIntegrationEvent,
 
                 _ => throw new InvalidOperationException(
                     $"Unsupported domain event type: {domainEvent.GetType().Name}")

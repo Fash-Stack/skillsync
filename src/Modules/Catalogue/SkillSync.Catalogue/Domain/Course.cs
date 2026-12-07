@@ -20,6 +20,8 @@ internal sealed class Course
     public CourseStatus Status { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset? PublishedAtUtc { get; private set; }
+    public string? ReturnedReason { get; private set; }
+    public bool HasEverBeenPublished { get; private set; }
 
     public IReadOnlyCollection<Section> Sections => _sections.AsReadOnly();
     public IReadOnlyCollection<IDomainEvent> DomainEvents => _domainEvents.AsReadOnly();
@@ -70,6 +72,11 @@ internal sealed class Course
         string level,
         string language)
     {
+        var guard = EnsureDraft();
+
+        if (guard.IsFailure)
+            return guard;
+
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentOutOfRangeException.ThrowIfNegative(price);
         ArgumentException.ThrowIfNullOrWhiteSpace(currency);
@@ -88,6 +95,11 @@ internal sealed class Course
 
     public Result<Guid> AddSection(string title, int? position = null)
     {
+        var guard = EnsureDraft();
+
+        if (guard.IsFailure)
+            return Result.Failure<Guid>(guard.Error);
+
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
 
         var targetPosition = position is null
@@ -105,6 +117,11 @@ internal sealed class Course
 
     public Result RemoveSection(Guid sectionId)
     {
+        var guard = EnsureDraft();
+
+        if (guard.IsFailure)
+            return guard;
+
         var section = FindSection(sectionId);
 
         if (section is null)
@@ -122,6 +139,11 @@ internal sealed class Course
 
     public Result MoveSection(Guid sectionId, int newPosition)
     {
+        var guard = EnsureDraft();
+
+        if (guard.IsFailure)
+            return guard;
+
         var section = FindSection(sectionId);
 
         if (section is null)
@@ -150,6 +172,11 @@ internal sealed class Course
         bool freePreview,
         int? position = null)
     {
+        var guard = EnsureDraft();
+
+        if (guard.IsFailure)
+            return Result.Failure<Guid>(guard.Error);
+
         var section = FindSection(sectionId);
 
         if (section is null)
@@ -167,6 +194,11 @@ internal sealed class Course
 
     public Result RemoveLesson(Guid sectionId, Guid lessonId)
     {
+        var guard = EnsureDraft();
+
+        if (guard.IsFailure)
+            return guard;
+
         var section = FindSection(sectionId);
 
         if (section is null)
@@ -180,6 +212,11 @@ internal sealed class Course
 
     public Result MoveLesson(Guid sectionId, Guid lessonId, int newPosition)
     {
+        var guard = EnsureDraft();
+
+        if (guard.IsFailure)
+            return guard;
+
         var section = FindSection(sectionId);
 
         if (section is null)
@@ -193,10 +230,10 @@ internal sealed class Course
         return Result.Success();
     }
 
-    public Result Publish(DateTimeOffset publishedAtUtc)
+    public Result Submit()
     {
-        if (Status == CourseStatus.Published)
-            return Result.Failure(CatalogueErrors.CourseAlreadyPublished);
+        if (Status != CourseStatus.Draft)
+            return Result.Failure(CatalogueErrors.CourseNotDraft);
 
         if (string.IsNullOrWhiteSpace(Title))
             return Result.Failure(CatalogueErrors.MissingTitle);
@@ -213,8 +250,20 @@ internal sealed class Course
         if (_sections.Any(section => section.Lessons.Count == 0))
             return Result.Failure(CatalogueErrors.EmptySection);
 
+        Status = CourseStatus.InReview;
+        ReturnedReason = null;
+
+        return Result.Success();
+    }
+
+    public Result Approve(DateTimeOffset publishedAtUtc)
+    {
+        if (Status != CourseStatus.InReview)
+            return Result.Failure(CatalogueErrors.CourseNotInReview);
+
         Status = CourseStatus.Published;
         PublishedAtUtc = publishedAtUtc.ToUniversalTime();
+        HasEverBeenPublished = true;
 
         _domainEvents.Add(new CoursePublishedDomainEvent(
             Guid.NewGuid(),
@@ -225,23 +274,56 @@ internal sealed class Course
         return Result.Success();
     }
 
-    public Result Unpublish(DateTimeOffset unpublishedAtUtc)
+    public Result Return(string reason)
+    {
+        if (Status != CourseStatus.InReview)
+            return Result.Failure(CatalogueErrors.CourseNotInReview);
+
+        if (string.IsNullOrWhiteSpace(reason))
+            return Result.Failure(CatalogueErrors.MissingReturnReason);
+
+        Status = CourseStatus.Draft;
+        ReturnedReason = reason.Trim();
+
+        return Result.Success();
+    }
+
+    public Result Archive(DateTimeOffset archivedAtUtc)
     {
         if (Status != CourseStatus.Published)
             return Result.Failure(CatalogueErrors.CourseNotPublished);
 
-        Status = CourseStatus.Unpublished;
-        PublishedAtUtc = null;
+        Status = CourseStatus.Archived;
 
-        _domainEvents.Add(new CourseUnpublishedDomainEvent(
+        _domainEvents.Add(new CourseArchivedDomainEvent(
             Guid.NewGuid(),
             Id,
-            unpublishedAtUtc.UtcDateTime));
+            InstructorId,
+            archivedAtUtc.UtcDateTime));
+
+        return Result.Success();
+    }
+
+    public Result Restore()
+    {
+        if (Status != CourseStatus.Archived)
+            return Result.Failure(CatalogueErrors.CourseNotArchived);
+
+        Status = CourseStatus.Draft;
+        ReturnedReason = null;
 
         return Result.Success();
     }
 
     public void ClearDomainEvents() => _domainEvents.Clear();
+
+    private Result EnsureDraft()
+    {
+        if (Status != CourseStatus.Draft)
+            return Result.Failure(CatalogueErrors.CourseNotEditable);
+
+        return Result.Success();
+    }
 
     private void RenumberSections()
     {

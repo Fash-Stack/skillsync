@@ -1,12 +1,12 @@
 using NSubstitute;
 
 using SkillSync.Catalogue.Application.Abstractions;
-using SkillSync.Catalogue.Application.PublishCourse;
+using SkillSync.Catalogue.Application.RestoreCourse;
 using SkillSync.Catalogue.Domain;
 
-namespace SkillSync.Catalogue.UnitTests.Application.PublishCourse;
+namespace SkillSync.Catalogue.UnitTests.Application.RestoreCourse;
 
-public class PublishCourseHandlerTests
+public class RestoreCourseHandlerTests
 {
     private readonly ICourseRepository _repository = Substitute.For<ICourseRepository>();
 
@@ -18,7 +18,7 @@ public class PublishCourseHandlerTests
             .Returns((Course?)null);
 
         var result = await CreateHandler().Handle(
-            new PublishCourseCommand(Guid.NewGuid(), Guid.NewGuid()),
+            new RestoreCourseCommand(Guid.NewGuid(), Guid.NewGuid()),
             CancellationToken.None);
 
         Assert.True(result.IsFailure);
@@ -28,25 +28,22 @@ public class PublishCourseHandlerTests
     [Fact]
     public async Task Handle_WhenUserIsNotOwner_ReturnsNotCourseOwner()
     {
-        var course = CourseTestData.CreatePublishable(Guid.NewGuid());
+        var course = CourseTestData.CreateArchived(Guid.NewGuid());
 
         _repository
             .GetAsync(course.Id, Arg.Any<CancellationToken>())
             .Returns(course);
 
         var result = await CreateHandler().Handle(
-            new PublishCourseCommand(course.Id, Guid.NewGuid()),
+            new RestoreCourseCommand(course.Id, Guid.NewGuid()),
             CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Equal(CatalogueErrors.NotCourseOwner, result.Error);
-
-        await _repository.DidNotReceive()
-            .SaveChangesAsync(Arg.Any<Course>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task Handle_WhenPublishRulesFail_DoesNotPersist()
+    public async Task Handle_WhenCourseIsNotArchived_ReturnsCourseNotArchived()
     {
         var instructorId = Guid.NewGuid();
         var course = CourseTestData.CreateDraft(instructorId);
@@ -56,36 +53,34 @@ public class PublishCourseHandlerTests
             .Returns(course);
 
         var result = await CreateHandler().Handle(
-            new PublishCourseCommand(course.Id, instructorId),
+            new RestoreCourseCommand(course.Id, instructorId),
             CancellationToken.None);
 
         Assert.True(result.IsFailure);
-        Assert.Equal(CatalogueErrors.MissingDescription, result.Error);
-
-        await _repository.DidNotReceive()
-            .SaveChangesAsync(Arg.Any<Course>(), Arg.Any<CancellationToken>());
+        Assert.Equal(CatalogueErrors.CourseNotArchived, result.Error);
     }
 
     [Fact]
-    public async Task Handle_WhenValid_PublishesAndPersists()
+    public async Task Handle_WhenArchived_RestoresAndPersists()
     {
         var instructorId = Guid.NewGuid();
-        var course = CourseTestData.CreatePublishable(instructorId);
+        var course = CourseTestData.CreateArchived(instructorId);
 
         _repository
             .GetAsync(course.Id, Arg.Any<CancellationToken>())
             .Returns(course);
 
         var result = await CreateHandler().Handle(
-            new PublishCourseCommand(course.Id, instructorId),
+            new RestoreCourseCommand(course.Id, instructorId),
             CancellationToken.None);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(CourseStatus.Published, course.Status);
+        Assert.Equal(CourseStatus.Draft, course.Status);
+        Assert.True(course.HasEverBeenPublished);
 
         await _repository.Received(1)
             .SaveChangesAsync(course, Arg.Any<CancellationToken>());
     }
 
-    private PublishCourseHandler CreateHandler() => new(_repository);
+    private RestoreCourseHandler CreateHandler() => new(_repository);
 }

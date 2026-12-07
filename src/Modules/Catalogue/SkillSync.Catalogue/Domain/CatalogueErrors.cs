@@ -26,33 +26,49 @@ internal static class CatalogueErrors
 
     public static readonly DomainError CourseNotDraft = DomainError.Conflict(
         "Catalogue.CourseNotDraft",
-        "Only draft courses can be deleted.");
+        "Only draft courses can be submitted for review.");
+
+    public static readonly DomainError CourseNotInReview = DomainError.Conflict(
+        "Catalogue.CourseNotInReview",
+        "Only courses in review can be approved or returned.");
 
     public static readonly DomainError CourseNotPublished = DomainError.Conflict(
         "Catalogue.CourseNotPublished",
-        "Only published courses can be unpublished.");
+        "Only published courses can be archived.");
 
-    public static readonly DomainError CourseAlreadyPublished = DomainError.Conflict(
-        "Catalogue.CourseAlreadyPublished",
-        "The course has already been published.");
+    public static readonly DomainError CourseNotArchived = DomainError.Conflict(
+        "Catalogue.CourseNotArchived",
+        "Only archived courses can be restored.");
+
+    public static readonly DomainError CourseNotEditable = DomainError.Conflict(
+        "Catalogue.CourseNotEditable",
+        "Only draft courses can be edited. Archive the course, restore it and edit it again.");
+
+    public static readonly DomainError CourseNotDeletable = DomainError.Conflict(
+        "Catalogue.CourseNotDeletable",
+        "Only draft courses that were never published can be deleted.");
+
+    public static readonly DomainError MissingReturnReason = DomainError.Conflict(
+        "Catalogue.MissingReturnReason",
+        "A course returned to draft needs a reason.");
 
     public static readonly DomainError MissingTitle = DomainError.Conflict(
         "Catalogue.MissingTitle",
-        "A course needs a title before it can be published.");
+        "A course needs a title before it can be submitted for review.");
 
     public static readonly DomainError MissingDescription = DomainError.Conflict(
         "Catalogue.MissingDescription",
-        "A course needs a short description before it can be published.");
+        "A course needs a short description before it can be submitted for review.");
 
     public static readonly DomainError InvalidPrice = DomainError.Conflict(
         "Catalogue.InvalidPrice",
-        "A course needs a non-negative price before it can be published.");
+        "A course needs a non-negative price before it can be submitted for review.");
 
     public static readonly DomainError NoSections = DomainError.Conflict(
         "Catalogue.NoSections",
-        "A course needs at least one section before it can be published.");
+        "A course needs at least one section before it can be submitted for review.");
 
     public static readonly DomainError EmptySection = DomainError.Conflict(
         "Catalogue.EmptySection",
-        "Every section needs at least one lesson before a course can be published.");
+        "Every section needs at least one lesson before a course can be submitted for review.");
 }

@@ -7,14 +7,17 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using SkillSync.Catalogue.Application.Abstractions;
+using SkillSync.Catalogue.Application.ApproveCourse;
+using SkillSync.Catalogue.Application.ArchiveCourse;
 using SkillSync.Catalogue.Application.Browse.GetPublishedCourse;
 using SkillSync.Catalogue.Application.Browse.ListPublishedCourses;
 using SkillSync.Catalogue.Application.CreateCourse;
 using SkillSync.Catalogue.Application.DeleteCourse;
 using SkillSync.Catalogue.Application.Lessons;
-using SkillSync.Catalogue.Application.PublishCourse;
+using SkillSync.Catalogue.Application.ReturnCourse;
+using SkillSync.Catalogue.Application.RestoreCourse;
 using SkillSync.Catalogue.Application.Sections;
-using SkillSync.Catalogue.Application.UnpublishCourse;
+using SkillSync.Catalogue.Application.SubmitCourse;
 using SkillSync.Catalogue.Application.UpdateCourseDetails;
 using SkillSync.Catalogue.Contracts;
 using SkillSync.Catalogue.Endpoints;
@@ -75,8 +78,12 @@ public static class CatalogueModule
         services.AddScoped<ICommandValidator<AddLessonCommand>, AddLessonValidator>();
         services.AddScoped<ICommandValidator<MoveLessonCommand>, MoveLessonValidator>();
 
-        services.AddScoped<ICommandHandler<PublishCourseCommand>, PublishCourseHandler>();
-        services.AddScoped<ICommandHandler<UnpublishCourseCommand>, UnpublishCourseHandler>();
+        services.AddScoped<ICommandHandler<SubmitCourseCommand>, SubmitCourseHandler>();
+        services.AddScoped<ICommandHandler<ApproveCourseCommand>, ApproveCourseHandler>();
+        services.AddScoped<ICommandHandler<ReturnCourseCommand>, ReturnCourseHandler>();
+        services.AddScoped<ICommandValidator<ReturnCourseCommand>, ReturnCourseValidator>();
+        services.AddScoped<ICommandHandler<ArchiveCourseCommand>, ArchiveCourseHandler>();
+        services.AddScoped<ICommandHandler<RestoreCourseCommand>, RestoreCourseHandler>();
         services.AddScoped<ICommandHandler<DeleteCourseCommand>, DeleteCourseHandler>();
 
         services.AddDbContext<CatalogueDbContext>(options =>
@@ -88,6 +95,9 @@ public static class CatalogueModule
         {
             options.AddPolicy(Policies.RequireInstructorRole, policy =>
                 policy.RequireRole(Roles.Instructor));
+
+            options.AddPolicy(Policies.RequireAdminRole, policy =>
+                policy.RequireRole(Roles.Admin));
         });
 
         return services;

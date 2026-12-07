@@ -17,7 +17,7 @@ internal static class CourseTestData
             "English",
             Now);
 
-    public static Course CreatePublishable(Guid instructorId)
+    public static Course CreateSubmitable(Guid instructorId)
     {
         var course = CreateDraft(instructorId);
 
@@ -38,6 +38,42 @@ internal static class CourseTestData
             "https://example.com/lesson",
             10,
             false);
+
+        return course;
+    }
+
+    public static Course CreateInReview(Guid instructorId)
+    {
+        var course = CreateSubmitable(instructorId);
+
+        if (!course.Submit().IsSuccess)
+            throw new InvalidOperationException("Expected the course to be submitted.");
+
+        course.ClearDomainEvents();
+
+        return course;
+    }
+
+    public static Course CreatePublished(Guid instructorId)
+    {
+        var course = CreateInReview(instructorId);
+
+        if (!course.Approve(Now).IsSuccess)
+            throw new InvalidOperationException("Expected the course to be approved.");
+
+        course.ClearDomainEvents();
+
+        return course;
+    }
+
+    public static Course CreateArchived(Guid instructorId)
+    {
+        var course = CreatePublished(instructorId);
+
+        if (!course.Archive(Now).IsSuccess)
+            throw new InvalidOperationException("Expected the course to be archived.");
+
+        course.ClearDomainEvents();
 
         return course;
     }

@@ -4,14 +4,14 @@ using SkillSync.Catalogue.Domain;
 using SkillSync.SharedKernel.Messaging;
 using SkillSync.SharedKernel.Results;
 
-namespace SkillSync.Catalogue.Application.UnpublishCourse;
+namespace SkillSync.Catalogue.Application.ApproveCourse;
 
-internal sealed class UnpublishCourseHandler(
+internal sealed class ApproveCourseHandler(
     ICourseRepository courseRepository)
-    : ICommandHandler<UnpublishCourseCommand>
+    : ICommandHandler<ApproveCourseCommand>
 {
     public async Task<Result> Handle(
-        UnpublishCourseCommand command,
+        ApproveCourseCommand command,
         CancellationToken cancellationToken)
     {
         var course = await courseRepository.GetAsync(command.CourseId, cancellationToken);
@@ -19,10 +19,7 @@ internal sealed class UnpublishCourseHandler(
         if (course is null)
             return Result.Failure(CatalogueErrors.CourseNotFound);
 
-        if (!course.IsOwnedBy(command.InstructorId))
-            return Result.Failure(CatalogueErrors.NotCourseOwner);
-
-        var result = course.Unpublish(DateTimeOffset.UtcNow);
+        var result = course.Approve(DateTimeOffset.UtcNow);
 
         if (result.IsFailure)
             return result;

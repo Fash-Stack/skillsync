@@ -22,8 +22,8 @@ internal sealed class DeleteCourseHandler(
         if (!course.IsOwnedBy(command.InstructorId))
             return Result.Failure(CatalogueErrors.NotCourseOwner);
 
-        if (course.Status != CourseStatus.Draft)
-            return Result.Failure(CatalogueErrors.CourseNotDraft);
+        if (course.Status != CourseStatus.Draft || course.HasEverBeenPublished)
+            return Result.Failure(CatalogueErrors.CourseNotDeletable);
 
         courseRepository.Remove(course);
 

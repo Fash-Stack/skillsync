@@ -98,11 +98,6 @@ public class GetPublishedCourseHandlerTests
 
     private GetPublishedCourseHandler CreateHandler() => new(_repository);
 
-    private static Course PublishedCourse()
-    {
-        var course = CourseTestData.CreatePublishable(Guid.NewGuid());
-        course.Publish(CourseTestData.Now);
-
-        return course;
-    }
+    private static Course PublishedCourse() =>
+        CourseTestData.CreatePublished(Guid.NewGuid());
 }

@@ -18,8 +18,10 @@ public class CourseTests
             "English",
             Now);
 
-    private static void MakePublishable(Course course)
+    private static Course Draft()
     {
+        var course = CreateCourse();
+
         Assert.True(course.UpdateDetails(
             "Test Course",
             "A short description",
@@ -37,32 +39,79 @@ public class CourseTests
             "https://example.com/lesson",
             10,
             false).IsSuccess);
+
+        return course;
+    }
+
+    private static Course InReview()
+    {
+        var course = Draft();
+
+        Assert.True(course.Submit().IsSuccess);
+        course.ClearDomainEvents();
+
+        return course;
+    }
+
+    private static Course Published()
+    {
+        var course = InReview();
+
+        Assert.True(course.Approve(Now).IsSuccess);
+        course.ClearDomainEvents();
+
+        return course;
+    }
+
+    private static Course Archived()
+    {
+        var course = Published();
+
+        Assert.True(course.Archive(Now).IsSuccess);
+        course.ClearDomainEvents();
+
+        return course;
+    }
+
+    // Allowed moves
+
+    [Fact]
+    public void Submit_WhenDraft_TransitionsToInReview()
+    {
+        var course = Draft();
+
+        var result = course.Submit();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(CourseStatus.InReview, course.Status);
+        Assert.Null(course.ReturnedReason);
     }
 
     [Fact]
-    public void Create_WithValidValues_StartsAsDraft()
+    public void Submit_ClearsPreviousReturnReason()
     {
-        var instructorId = Guid.NewGuid();
+        var course = InReview();
 
-        var course = CreateCourse(instructorId);
+        Assert.True(course.Return("Needs work").IsSuccess);
+        Assert.Equal("Needs work", course.ReturnedReason);
 
-        Assert.Equal(instructorId, course.InstructorId);
-        Assert.Equal(CourseStatus.Draft, course.Status);
-        Assert.Equal("USD", course.Currency);
-        Assert.Null(course.PublishedAtUtc);
+        Assert.True(course.Submit().IsSuccess);
+
+        Assert.Equal(CourseStatus.InReview, course.Status);
+        Assert.Null(course.ReturnedReason);
     }
 
     [Fact]
-    public void Publish_WithValidContent_PublishesAndRaisesDomainEvent()
+    public void Approve_WhenInReview_PublishesAndRaisesDomainEvent()
     {
-        var course = CreateCourse();
-        MakePublishable(course);
+        var course = InReview();
 
-        var result = course.Publish(Now);
+        var result = course.Approve(Now);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(CourseStatus.Published, course.Status);
         Assert.Equal(Now, course.PublishedAtUtc);
+        Assert.True(course.HasEverBeenPublished);
 
         var domainEvent = Assert.Single(course.DomainEvents);
         var published = Assert.IsType<CoursePublishedDomainEvent>(domainEvent);
@@ -71,96 +120,330 @@ public class CourseTests
     }
 
     [Fact]
-    public void Publish_WithoutDescription_ReturnsMissingDescription()
+    public void Return_WhenInReview_ReturnsToDraftAndStoresReason()
     {
-        var course = CreateCourse();
-        var sectionId = course.AddSection("Section 1").Value;
-        course.AddLesson(sectionId, "Lesson 1", "Video", "link", 10, false);
+        var course = InReview();
 
-        var result = course.Publish(Now);
+        var result = course.Return("Needs work");
 
-        Assert.True(result.IsFailure);
-        Assert.Equal(CatalogueErrors.MissingDescription, result.Error);
+        Assert.True(result.IsSuccess);
+        Assert.Equal(CourseStatus.Draft, course.Status);
+        Assert.Equal("Needs work", course.ReturnedReason);
     }
 
     [Fact]
-    public void Publish_WithoutSections_ReturnsNoSections()
+    public void Archive_WhenPublished_ArchivesAndRaisesDomainEvent()
+    {
+        var course = Published();
+
+        var result = course.Archive(Now);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(CourseStatus.Archived, course.Status);
+        Assert.True(course.HasEverBeenPublished);
+
+        var domainEvent = Assert.Single(course.DomainEvents);
+        var archived = Assert.IsType<CourseArchivedDomainEvent>(domainEvent);
+        Assert.Equal(course.Id, archived.CourseId);
+        Assert.Equal(course.InstructorId, archived.InstructorId);
+    }
+
+    [Fact]
+    public void Restore_WhenArchived_ReturnsToDraft()
+    {
+        var course = Archived();
+
+        var result = course.Restore();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(CourseStatus.Draft, course.Status);
+        Assert.Null(course.ReturnedReason);
+        Assert.True(course.HasEverBeenPublished);
+    }
+
+    // Submit rules
+
+    [Fact]
+    public void Submit_WithoutDescription_ReturnsMissingDescription()
+    {
+        var course = Draft();
+        Assert.True(course.UpdateDetails(
+            "Test Course", null, 1000, "USD", "Beginner", "English").IsSuccess);
+
+        var result = course.Submit();
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.MissingDescription, result.Error);
+        Assert.Equal(CourseStatus.Draft, course.Status);
+    }
+
+    [Fact]
+    public void Submit_WithoutSections_ReturnsNoSections()
     {
         var course = CreateCourse();
-        course.UpdateDetails("Test Course", "A short description", 1000, "USD", "Beginner", "English");
+        Assert.True(course.UpdateDetails(
+            "Test Course", "A short description", 1000, "USD", "Beginner", "English").IsSuccess);
 
-        var result = course.Publish(Now);
+        var result = course.Submit();
 
         Assert.True(result.IsFailure);
         Assert.Equal(CatalogueErrors.NoSections, result.Error);
     }
 
     [Fact]
-    public void Publish_WithSectionWithoutLessons_ReturnsEmptySection()
+    public void Submit_WithSectionWithoutLessons_ReturnsEmptySection()
     {
         var course = CreateCourse();
-        course.UpdateDetails("Test Course", "A short description", 1000, "USD", "Beginner", "English");
+        Assert.True(course.UpdateDetails(
+            "Test Course", "A short description", 1000, "USD", "Beginner", "English").IsSuccess);
         course.AddSection("Section 1");
 
-        var result = course.Publish(Now);
+        var result = course.Submit();
 
         Assert.True(result.IsFailure);
         Assert.Equal(CatalogueErrors.EmptySection, result.Error);
     }
 
-    [Fact]
-    public void Publish_WhenAlreadyPublished_ReturnsCourseAlreadyPublished()
-    {
-        var course = CreateCourse();
-        MakePublishable(course);
-        course.Publish(Now);
+    // Refused moves
 
-        var result = course.Publish(Now);
+    [Fact]
+    public void Submit_WhenInReview_ReturnsCourseNotDraft()
+    {
+        var result = InReview().Submit();
 
         Assert.True(result.IsFailure);
-        Assert.Equal(CatalogueErrors.CourseAlreadyPublished, result.Error);
+        Assert.Equal(CatalogueErrors.CourseNotDraft, result.Error);
     }
 
     [Fact]
-    public void Unpublish_WhenPublished_UnpublishesAndRaisesDomainEvent()
+    public void Submit_WhenPublished_ReturnsCourseNotDraft()
     {
-        var course = CreateCourse();
-        MakePublishable(course);
-        course.Publish(Now);
-        course.ClearDomainEvents();
+        var result = Published().Submit();
 
-        var result = course.Unpublish(Now);
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(CourseStatus.Unpublished, course.Status);
-        Assert.Null(course.PublishedAtUtc);
-
-        var domainEvent = Assert.Single(course.DomainEvents);
-        Assert.IsType<CourseUnpublishedDomainEvent>(domainEvent);
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotDraft, result.Error);
     }
 
     [Fact]
-    public void Unpublish_WhenNotPublished_ReturnsCourseNotPublished()
+    public void Submit_WhenArchived_ReturnsCourseNotDraft()
     {
-        var course = CreateCourse();
+        var result = Archived().Submit();
 
-        var result = course.Unpublish(Now);
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotDraft, result.Error);
+    }
+
+    [Fact]
+    public void Approve_WhenDraft_ReturnsCourseNotInReview()
+    {
+        var result = Draft().Approve(Now);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotInReview, result.Error);
+    }
+
+    [Fact]
+    public void Approve_WhenPublished_ReturnsCourseNotInReview()
+    {
+        var result = Published().Approve(Now);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotInReview, result.Error);
+    }
+
+    [Fact]
+    public void Approve_WhenArchived_ReturnsCourseNotInReview()
+    {
+        var result = Archived().Approve(Now);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotInReview, result.Error);
+    }
+
+    [Fact]
+    public void Return_WhenDraft_ReturnsCourseNotInReview()
+    {
+        var result = Draft().Return("Needs work");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotInReview, result.Error);
+    }
+
+    [Fact]
+    public void Return_WhenPublished_ReturnsCourseNotInReview()
+    {
+        var result = Published().Return("Needs work");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotInReview, result.Error);
+    }
+
+    [Fact]
+    public void Return_WhenArchived_ReturnsCourseNotInReview()
+    {
+        var result = Archived().Return("Needs work");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotInReview, result.Error);
+    }
+
+    [Fact]
+    public void Return_WithoutReason_ReturnsMissingReturnReason()
+    {
+        var course = InReview();
+
+        var result = course.Return(" ");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.MissingReturnReason, result.Error);
+        Assert.Equal(CourseStatus.InReview, course.Status);
+    }
+
+    [Fact]
+    public void Archive_WhenDraft_ReturnsCourseNotPublished()
+    {
+        var result = Draft().Archive(Now);
 
         Assert.True(result.IsFailure);
         Assert.Equal(CatalogueErrors.CourseNotPublished, result.Error);
     }
 
     [Fact]
+    public void Archive_WhenInReview_ReturnsCourseNotPublished()
+    {
+        var result = InReview().Archive(Now);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotPublished, result.Error);
+    }
+
+    [Fact]
+    public void Archive_WhenArchived_ReturnsCourseNotPublished()
+    {
+        var result = Archived().Archive(Now);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotPublished, result.Error);
+    }
+
+    [Fact]
+    public void Restore_WhenDraft_ReturnsCourseNotArchived()
+    {
+        var result = Draft().Restore();
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotArchived, result.Error);
+    }
+
+    [Fact]
+    public void Restore_WhenInReview_ReturnsCourseNotArchived()
+    {
+        var result = InReview().Restore();
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotArchived, result.Error);
+    }
+
+    [Fact]
+    public void Restore_WhenPublished_ReturnsCourseNotArchived()
+    {
+        var result = Published().Restore();
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotArchived, result.Error);
+    }
+
+    // Draft-only editing
+
+    [Fact]
+    public void UpdateDetails_WhenNotDraft_ReturnsCourseNotEditable()
+    {
+        var result = InReview().UpdateDetails(
+            "New Title", "New description", 2000, "USD", "Beginner", "English");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotEditable, result.Error);
+    }
+
+    [Fact]
+    public void AddSection_WhenNotDraft_ReturnsCourseNotEditable()
+    {
+        var result = Published().AddSection("New Section");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotEditable, result.Error);
+    }
+
+    [Fact]
+    public void RemoveSection_WhenNotDraft_ReturnsCourseNotEditable()
+    {
+        var course = InReview();
+
+        var result = course.RemoveSection(course.Sections.First().Id);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotEditable, result.Error);
+    }
+
+    [Fact]
+    public void MoveSection_WhenNotDraft_ReturnsCourseNotEditable()
+    {
+        var course = InReview();
+
+        var result = course.MoveSection(course.Sections.First().Id, 1);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotEditable, result.Error);
+    }
+
+    [Fact]
+    public void AddLesson_WhenNotDraft_ReturnsCourseNotEditable()
+    {
+        var course = InReview();
+        var sectionId = course.Sections.First().Id;
+
+        var result = course.AddLesson(sectionId, "New Lesson", "Video", "link", 5, false);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotEditable, result.Error);
+    }
+
+    [Fact]
+    public void RemoveLesson_WhenNotDraft_ReturnsCourseNotEditable()
+    {
+        var course = InReview();
+        var section = course.Sections.First();
+
+        var result = course.RemoveLesson(section.Id, section.Lessons.First().Id);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotEditable, result.Error);
+    }
+
+    [Fact]
+    public void MoveLesson_WhenNotDraft_ReturnsCourseNotEditable()
+    {
+        var course = InReview();
+        var section = course.Sections.First();
+
+        var result = course.MoveLesson(section.Id, section.Lessons.First().Id, 1);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotEditable, result.Error);
+    }
+
+    // Positioning (unchanged behaviour)
+
+    [Fact]
     public void AddSection_AssignsSequentialPositions()
     {
-        var course = CreateCourse();
+        var course = Draft();
 
-        course.AddSection("First");
         course.AddSection("Second");
         course.AddSection("Third");
 
         Assert.Equal(
-            ["First", "Second", "Third"],
+            ["Section 1", "Second", "Third"],
             course.Sections.Select(section => section.Title));
         Assert.Equal([1, 2, 3], course.Sections.Select(section => section.Position));
     }
@@ -168,14 +451,13 @@ public class CourseTests
     [Fact]
     public void AddSection_AtRequestedPosition_ReordersSections()
     {
-        var course = CreateCourse();
-        course.AddSection("First");
+        var course = Draft();
         course.AddSection("Second");
 
         course.AddSection("Inserted", position: 2);
 
         Assert.Equal(
-            ["First", "Inserted", "Second"],
+            ["Section 1", "Inserted", "Second"],
             course.Sections.Select(section => section.Title));
         Assert.Equal([1, 2, 3], course.Sections.Select(section => section.Position));
     }
@@ -183,16 +465,16 @@ public class CourseTests
     [Fact]
     public void RemoveSection_RenumbersRemainingSections()
     {
-        var course = CreateCourse();
-        course.AddSection("First");
-        var secondId = course.AddSection("Second").Value;
+        var course = Draft();
+        var firstId = course.Sections.First().Id;
+        course.AddSection("Second");
         course.AddSection("Third");
 
-        var result = course.RemoveSection(secondId);
+        var result = course.RemoveSection(firstId);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(
-            ["First", "Third"],
+            ["Second", "Third"],
             course.Sections.Select(section => section.Title));
         Assert.Equal([1, 2], course.Sections.Select(section => section.Position));
     }
@@ -200,68 +482,61 @@ public class CourseTests
     [Fact]
     public void MoveSection_ReordersSections()
     {
-        var course = CreateCourse();
-        course.AddSection("First");
+        var course = Draft();
         course.AddSection("Second");
-        var thirdId = course.AddSection("Third").Value;
 
-        var result = course.MoveSection(thirdId, 1);
+        var result = course.MoveSection(course.Sections.First().Id, 2);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(
-            ["Third", "First", "Second"],
+            ["Second", "Section 1"],
             course.Sections.Select(section => section.Title));
-        Assert.Equal([1, 2, 3], course.Sections.Select(section => section.Position));
+        Assert.Equal([1, 2], course.Sections.Select(section => section.Position));
     }
 
     [Fact]
     public void AddLesson_AssignsSequentialPositions()
     {
-        var course = CreateCourse();
-        var sectionId = course.AddSection("Section").Value;
+        var course = Draft();
+        var sectionId = course.Sections.First().Id;
 
-        course.AddLesson(sectionId, "First", "Video", "link-1", 5, false);
         course.AddLesson(sectionId, "Second", "Video", "link-2", 5, false);
 
         var lessons = course.FindSection(sectionId)!.Lessons;
 
-        Assert.Equal(["First", "Second"], lessons.Select(lesson => lesson.Title));
+        Assert.Equal(["Lesson 1", "Second"], lessons.Select(lesson => lesson.Title));
         Assert.Equal([1, 2], lessons.Select(lesson => lesson.Position));
     }
 
     [Fact]
     public void RemoveLesson_RenumbersRemainingLessons()
     {
-        var course = CreateCourse();
-        var sectionId = course.AddSection("Section").Value;
-        course.AddLesson(sectionId, "First", "Video", "link-1", 5, false);
+        var course = Draft();
+        var sectionId = course.Sections.First().Id;
         var secondId = course.AddLesson(sectionId, "Second", "Video", "link-2", 5, false).Value;
-        course.AddLesson(sectionId, "Third", "Video", "link-3", 5, false);
 
         var result = course.RemoveLesson(sectionId, secondId);
 
         var lessons = course.FindSection(sectionId)!.Lessons;
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(["First", "Third"], lessons.Select(lesson => lesson.Title));
-        Assert.Equal([1, 2], lessons.Select(lesson => lesson.Position));
+        Assert.Equal(["Lesson 1"], lessons.Select(lesson => lesson.Title));
+        Assert.Equal([1], lessons.Select(lesson => lesson.Position));
     }
 
     [Fact]
     public void MoveLesson_ReordersLessons()
     {
-        var course = CreateCourse();
-        var sectionId = course.AddSection("Section").Value;
-        course.AddLesson(sectionId, "First", "Video", "link-1", 5, false);
-        course.AddLesson(sectionId, "Second", "Video", "link-2", 5, false);
-        var thirdId = course.AddLesson(sectionId, "Third", "Video", "link-3", 5, false).Value;
+        var course = Draft();
+        var sectionId = course.Sections.First().Id;
+        var secondId = course.AddLesson(sectionId, "Second", "Video", "link-2", 5, false).Value;
 
-        var result = course.MoveLesson(sectionId, thirdId, 1);
+        var result = course.MoveLesson(sectionId, secondId, 1);
 
         var lessons = course.FindSection(sectionId)!.Lessons;
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(["Third", "First", "Second"], lessons.Select(lesson => lesson.Title));
-        Assert.Equal([1, 2, 3], lessons.Select(lesson => lesson.Position));
+        Assert.Equal(["Second", "Lesson 1"], lessons.Select(lesson => lesson.Title));
+        Assert.Equal([1, 2], lessons.Select(lesson => lesson.Position));
     }
 }
