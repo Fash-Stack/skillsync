@@ -1,5 +1,7 @@
 using SkillSync.Catalogue.Domain;
 
+using SkillSync.SharedKernel.Results;
+
 namespace SkillSync.Catalogue.Application.Abstractions;
 
 internal interface ICourseRepository
@@ -10,5 +12,5 @@ internal interface ICourseRepository
 
     void Remove(Course course);
 
-    Task SaveChangesAsync(Course course, CancellationToken cancellationToken);
+    Task<Result> SaveChangesAsync(Course course, CancellationToken cancellationToken);
 }

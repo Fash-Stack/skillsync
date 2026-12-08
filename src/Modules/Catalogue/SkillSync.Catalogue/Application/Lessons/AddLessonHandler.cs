@@ -34,7 +34,10 @@ internal sealed class AddLessonHandler(
         if (result.IsFailure)
             return Result.Failure<AddLessonResponse>(result.Error);
 
-        await courseRepository.SaveChangesAsync(course, cancellationToken);
+        var saveResult = await courseRepository.SaveChangesAsync(course, cancellationToken);
+
+        if (saveResult.IsFailure)
+            return Result.Failure<AddLessonResponse>(saveResult.Error);
 
         return Result.Success(new AddLessonResponse(result.Value));
     }

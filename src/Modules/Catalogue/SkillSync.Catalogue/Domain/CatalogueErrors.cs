@@ -52,6 +52,10 @@ internal static class CatalogueErrors
         "Catalogue.MissingReturnReason",
         "A course returned to draft needs a reason.");
 
+    public static readonly DomainError ConcurrencyConflict = DomainError.Conflict(
+        "Catalogue.ConcurrencyConflict",
+        "The course was changed by someone else. Reload it and try again.");
+
     public static readonly DomainError MissingTitle = DomainError.Conflict(
         "Catalogue.MissingTitle",
         "A course needs a title before it can be submitted for review.");

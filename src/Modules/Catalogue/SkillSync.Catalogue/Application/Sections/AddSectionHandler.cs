@@ -27,7 +27,10 @@ internal sealed class AddSectionHandler(
         if (result.IsFailure)
             return Result.Failure<AddSectionResponse>(result.Error);
 
-        await courseRepository.SaveChangesAsync(course, cancellationToken);
+        var saveResult = await courseRepository.SaveChangesAsync(course, cancellationToken);
+
+        if (saveResult.IsFailure)
+            return Result.Failure<AddSectionResponse>(saveResult.Error);
 
         return Result.Success(new AddSectionResponse(result.Value));
     }

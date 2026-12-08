@@ -27,8 +27,6 @@ internal sealed class DeleteCourseHandler(
 
         courseRepository.Remove(course);
 
-        await courseRepository.SaveChangesAsync(course, cancellationToken);
-
-        return Result.Success();
+        return await courseRepository.SaveChangesAsync(course, cancellationToken);
     }
 }

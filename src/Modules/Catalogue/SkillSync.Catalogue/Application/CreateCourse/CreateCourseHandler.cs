@@ -25,7 +25,10 @@ internal sealed class CreateCourseHandler(
 
         courseRepository.Add(course);
 
-        await courseRepository.SaveChangesAsync(course, cancellationToken);
+        var saveResult = await courseRepository.SaveChangesAsync(course, cancellationToken);
+
+        if (saveResult.IsFailure)
+            return Result.Failure<CreateCourseResponse>(saveResult.Error);
 
         return Result.Success(new CreateCourseResponse(course.Id));
     }

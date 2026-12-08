@@ -22,6 +22,7 @@ internal sealed class Course
     public DateTimeOffset? PublishedAtUtc { get; private set; }
     public string? ReturnedReason { get; private set; }
     public bool HasEverBeenPublished { get; private set; }
+    public uint Version { get; private set; }
 
     public IReadOnlyCollection<Section> Sections => _sections.AsReadOnly();
     public IReadOnlyCollection<IDomainEvent> DomainEvents => _domainEvents.AsReadOnly();

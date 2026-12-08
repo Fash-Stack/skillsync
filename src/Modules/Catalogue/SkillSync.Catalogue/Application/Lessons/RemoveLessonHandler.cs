@@ -27,8 +27,6 @@ internal sealed class RemoveLessonHandler(
         if (result.IsFailure)
             return result;
 
-        await courseRepository.SaveChangesAsync(course, cancellationToken);
-
-        return Result.Success();
+        return await courseRepository.SaveChangesAsync(course, cancellationToken);
     }
 }

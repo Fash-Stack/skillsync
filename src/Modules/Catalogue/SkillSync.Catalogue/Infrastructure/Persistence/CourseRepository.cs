@@ -9,6 +9,7 @@ using SkillSync.Catalogue.Domain.Events;
 using SkillSync.Catalogue.Infrastructure.Outbox;
 
 using SkillSync.SharedKernel.Messaging;
+using SkillSync.SharedKernel.Results;
 
 namespace SkillSync.Catalogue.Infrastructure.Persistence;
 
@@ -36,12 +37,21 @@ internal sealed class CourseRepository(CatalogueDbContext dbContext) : ICourseRe
 
     public void Remove(Course course) => dbContext.Courses.Remove(course);
 
-    public async Task SaveChangesAsync(Course course, CancellationToken cancellationToken)
+    public async Task<Result> SaveChangesAsync(Course course, CancellationToken cancellationToken)
     {
         EnqueueIntegrationEvents(course);
         MarkNewChildrenAsAdded(course);
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            return Result.Success();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result.Failure(CatalogueErrors.ConcurrencyConflict);
+        }
     }
 
     private void RememberPersistedChildren(Course course)

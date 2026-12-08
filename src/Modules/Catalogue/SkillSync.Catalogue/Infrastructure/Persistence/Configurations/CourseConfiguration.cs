@@ -43,6 +43,15 @@ internal sealed class CourseConfiguration : IEntityTypeConfiguration<Course>
 
         builder.Property(course => course.PublishedAtUtc);
 
+        builder.Property(course => course.ReturnedReason)
+            .HasMaxLength(1000);
+
+        builder.Property(course => course.HasEverBeenPublished)
+            .IsRequired();
+
+        builder.Property(course => course.Version)
+            .IsRowVersion();
+
         builder.Navigation(course => course.Sections)
             .HasField("_sections")
             .UsePropertyAccessMode(PropertyAccessMode.Field);

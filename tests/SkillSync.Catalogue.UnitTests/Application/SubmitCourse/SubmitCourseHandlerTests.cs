@@ -4,11 +4,20 @@ using SkillSync.Catalogue.Application.Abstractions;
 using SkillSync.Catalogue.Application.SubmitCourse;
 using SkillSync.Catalogue.Domain;
 
+using SkillSync.SharedKernel.Results;
+
 namespace SkillSync.Catalogue.UnitTests.Application.SubmitCourse;
 
 public class SubmitCourseHandlerTests
 {
     private readonly ICourseRepository _repository = Substitute.For<ICourseRepository>();
+
+    public SubmitCourseHandlerTests()
+    {
+        _repository
+            .SaveChangesAsync(Arg.Any<Course>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success());
+    }
 
     [Fact]
     public async Task Handle_WhenCourseDoesNotExist_ReturnsCourseNotFound()

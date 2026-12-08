@@ -4,11 +4,20 @@ using SkillSync.Catalogue.Application.Abstractions;
 using SkillSync.Catalogue.Application.CreateCourse;
 using SkillSync.Catalogue.Domain;
 
+using SkillSync.SharedKernel.Results;
+
 namespace SkillSync.Catalogue.UnitTests.Application.CreateCourse;
 
 public class CreateCourseHandlerTests
 {
     private readonly ICourseRepository _repository = Substitute.For<ICourseRepository>();
+
+    public CreateCourseHandlerTests()
+    {
+        _repository
+            .SaveChangesAsync(Arg.Any<Course>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success());
+    }
 
     [Fact]
     public async Task Handle_WithValidCommand_AddsCourseAndPersists()
