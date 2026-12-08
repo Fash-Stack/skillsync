@@ -9,4 +9,5 @@ internal sealed record CourseListItemResponse(
     string Language,
     long Price,
     string Currency,
+    string Status,
     DateTimeOffset? PublishedAtUtc);

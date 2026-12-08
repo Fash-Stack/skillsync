@@ -10,4 +10,15 @@ internal interface ICourseReadRepository
         int page,
         int pageSize,
         CancellationToken cancellationToken);
+
+    Task<PagedResult<CourseListItemResponse>> ListByOwnerAsync(
+        Guid ownerId,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken);
+
+    Task<PagedResult<CourseListItemResponse>> ListInReviewAsync(
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken);
 }

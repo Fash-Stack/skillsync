@@ -10,6 +10,8 @@ using SkillSync.Catalogue.Application.Abstractions;
 using SkillSync.Catalogue.Application.ApproveCourse;
 using SkillSync.Catalogue.Application.ArchiveCourse;
 using SkillSync.Catalogue.Application.Browse.GetPublishedCourse;
+using SkillSync.Catalogue.Application.Browse.ListCoursesInReview;
+using SkillSync.Catalogue.Application.Browse.ListMyCourses;
 using SkillSync.Catalogue.Application.Browse.ListPublishedCourses;
 using SkillSync.Catalogue.Application.CreateCourse;
 using SkillSync.Catalogue.Application.DeleteCourse;
@@ -55,6 +57,12 @@ public static class CatalogueModule
         services.AddScoped<
             IQueryHandler<GetPublishedCourseQuery, CourseDetailResponse>,
             GetPublishedCourseHandler>();
+        services.AddScoped<
+            IQueryHandler<ListMyCoursesQuery, PagedResult<CourseListItemResponse>>,
+            ListMyCoursesHandler>();
+        services.AddScoped<
+            IQueryHandler<ListCoursesInReviewQuery, PagedResult<CourseListItemResponse>>,
+            ListCoursesInReviewHandler>();
 
         services.AddScoped<
             ICommandHandler<CreateCourseCommand, CreateCourseResponse>, CreateCourseHandler>();
