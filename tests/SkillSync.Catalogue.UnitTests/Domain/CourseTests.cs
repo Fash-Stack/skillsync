@@ -40,6 +40,13 @@ public class CourseTests
             10,
             false).IsSuccess);
 
+        var lesson = course.FindSection(sectionId)!.Lessons.First();
+        var assetId = Guid.NewGuid();
+
+        Assert.True(course.AttachVideoAsset(lesson.Id, assetId).IsSuccess);
+        Assert.True(course.MarkVideoProcessing(assetId).IsSuccess);
+        Assert.True(course.MarkVideoReady(assetId, 600, 123_456).IsSuccess);
+
         return course;
     }
 

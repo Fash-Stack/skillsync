@@ -35,6 +35,11 @@ internal static class CatalogueEndpoints
         coursesGroup.MapRemoveLessonEndpoint(resultFilter);
         coursesGroup.MapMoveLessonEndpoint(resultFilter);
 
+        coursesGroup.MapCreateVideoUploadLinkEndpoint(resultFilter);
+        coursesGroup.MapGetFreePreviewPlayLinkEndpoint(resultFilter);
+
+        endpoints.MapVideoWebhookEndpoint(resultFilter);
+
         return coursesGroup;
     }
 }

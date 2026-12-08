@@ -33,6 +33,24 @@ internal sealed class CourseRepository(CatalogueDbContext dbContext) : ICourseRe
         return course;
     }
 
+    public async Task<Course?> GetByVideoAssetIdAsync(Guid assetId, CancellationToken cancellationToken)
+    {
+        var course = await dbContext.Courses
+            .Include(course => course.Sections)
+                .ThenInclude(section => section.Lessons)
+            .FirstOrDefaultAsync(
+                course => course.Sections.Any(section =>
+                    section.Lessons.Any(lesson => lesson.VideoAssetId == assetId)),
+                cancellationToken);
+
+        if (course is not null)
+        {
+            RememberPersistedChildren(course);
+        }
+
+        return course;
+    }
+
     public void Add(Course course) => dbContext.Courses.Add(course);
 
     public void Remove(Course course) => dbContext.Courses.Remove(course);

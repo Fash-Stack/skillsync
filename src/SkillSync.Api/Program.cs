@@ -119,7 +119,7 @@ builder.Services
 builder.Services.AddAuthorization();
 
 builder.Services.AddIdentityModule(builder.Configuration, builder.Environment);
-builder.Services.AddCatalogueModule(builder.Configuration);
+builder.Services.AddCatalogueModule(builder.Configuration, builder.Environment);
 builder.Services.AddSkillSyncWorker(builder.Configuration);
 builder.Services.AddCommandDecorators();
 

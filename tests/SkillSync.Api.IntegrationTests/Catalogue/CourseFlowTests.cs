@@ -262,7 +262,7 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
             $"/courses/{courseId}/sections/{section!.SectionId}/lessons",
             new AddLessonRequest(
                 "Lesson 1",
-                "Video",
+                "Reading",
                 "https://example.com/lesson",
                 10,
                 false,

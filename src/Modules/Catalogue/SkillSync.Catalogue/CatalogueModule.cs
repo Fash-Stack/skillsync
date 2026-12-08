@@ -1,3 +1,5 @@
+using System.Net.Http.Headers;
+
 using Microsoft.EntityFrameworkCore;
 
 using Microsoft.AspNetCore.Http;
@@ -5,6 +7,7 @@ using Microsoft.AspNetCore.Routing;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 using SkillSync.Catalogue.Application.Abstractions;
 using SkillSync.Catalogue.Application.ApproveCourse;
@@ -21,11 +24,13 @@ using SkillSync.Catalogue.Application.RestoreCourse;
 using SkillSync.Catalogue.Application.Sections;
 using SkillSync.Catalogue.Application.SubmitCourse;
 using SkillSync.Catalogue.Application.UpdateCourseDetails;
+using SkillSync.Catalogue.Application.Video;
 using SkillSync.Catalogue.Contracts;
 using SkillSync.Catalogue.Endpoints;
 using SkillSync.Catalogue.Infrastructure.Outbox;
 using SkillSync.Catalogue.Infrastructure.Persistence;
 using SkillSync.Catalogue.Infrastructure.PublicApi;
+using SkillSync.Catalogue.Infrastructure.Video;
 
 using SkillSync.SharedKernel.Messaging;
 using SkillSync.SharedKernel.Results;
@@ -37,10 +42,12 @@ public static class CatalogueModule
 {
     public static IServiceCollection AddCatalogueModule(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(environment);
 
         var connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException(
@@ -50,6 +57,8 @@ public static class CatalogueModule
         services.AddScoped<ICourseReadRepository, CourseReadRepository>();
         services.AddScoped<ICatalogueApi, CatalogueApi>();
         services.AddScoped<IOutboxProcessor, OutboxProcessor>();
+
+        AddVideo(services, configuration, environment);
 
         services.AddScoped<
             IQueryHandler<ListPublishedCoursesQuery, PagedResult<CourseListItemResponse>>,
@@ -94,6 +103,14 @@ public static class CatalogueModule
         services.AddScoped<ICommandHandler<RestoreCourseCommand>, RestoreCourseHandler>();
         services.AddScoped<ICommandHandler<DeleteCourseCommand>, DeleteCourseHandler>();
 
+        services.AddScoped<
+            ICommandHandler<RequestVideoUploadCommand, RequestVideoUploadResponse>,
+            RequestVideoUploadHandler>();
+        services.AddScoped<ICommandHandler<HandleVideoWebhookCommand>, HandleVideoWebhookHandler>();
+        services.AddScoped<
+            IQueryHandler<GetFreePreviewPlayLinkQuery, FreePreviewPlayLinkResponse>,
+            GetFreePreviewPlayLinkHandler>();
+
         services.AddDbContext<CatalogueDbContext>(options =>
         {
             options.UseNpgsql(connectionString);
@@ -109,6 +126,51 @@ public static class CatalogueModule
         });
 
         return services;
+    }
+
+    private static void AddVideo(
+        IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment environment)
+    {
+        services.Configure<VideoOptions>(configuration.GetSection(VideoOptions.SectionName));
+
+        var options = configuration
+            .GetSection(VideoOptions.SectionName)
+            .Get<VideoOptions>() ?? new VideoOptions();
+
+        switch (options.Provider.Trim())
+        {
+            case "Fake":
+                if (environment.IsProduction())
+                    throw new InvalidOperationException(
+                        "The fake video provider must not be used in production.");
+
+                services.AddSingleton<IVideoService, FakeVideoService>();
+                services.AddScoped<IVideoWebhookProcessor, FakeVideoWebhookProcessor>();
+                break;
+
+            case "Mux":
+                if (string.IsNullOrWhiteSpace(options.ApiKey))
+                    throw new InvalidOperationException("The video provider API key is missing.");
+
+                if (string.IsNullOrWhiteSpace(options.WebhookSigningSecret))
+                    throw new InvalidOperationException("The video webhook signing secret is missing.");
+
+                services.AddHttpClient<IVideoService, MuxVideoService>(client =>
+                {
+                    client.BaseAddress = new Uri("https://api.mux.com/");
+                    client.DefaultRequestHeaders.Authorization =
+                        new AuthenticationHeaderValue("Basic", options.ApiKey);
+                });
+
+                services.AddScoped<IVideoWebhookProcessor, MuxWebhookProcessor>();
+                break;
+
+            default:
+                throw new InvalidOperationException(
+                    $"Unknown video provider '{options.Provider}'.");
+        }
     }
 
     public static async Task InitializeAsync(

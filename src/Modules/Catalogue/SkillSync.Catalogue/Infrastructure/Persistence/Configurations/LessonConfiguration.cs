@@ -34,6 +34,15 @@ internal sealed class LessonConfiguration : IEntityTypeConfiguration<Lesson>
         builder.Property(lesson => lesson.Position)
             .IsRequired();
 
+        builder.Property(lesson => lesson.VideoAssetId);
+
+        builder.Property(lesson => lesson.VideoStatus)
+            .IsRequired();
+
+        builder.Property(lesson => lesson.VideoLengthSeconds);
+
+        builder.Property(lesson => lesson.VideoSizeBytes);
+
         builder.HasIndex("SectionId", nameof(Lesson.Position));
     }
 }

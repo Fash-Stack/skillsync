@@ -31,15 +31,31 @@ internal static class CourseTestData
 
         var sectionId = course.AddSection("Section 1").Value;
 
-        course.AddLesson(
+        var lessonId = course.AddLesson(
             sectionId,
             "Lesson 1",
             "Video",
             "https://example.com/lesson",
             10,
-            false);
+            false).Value;
+
+        MakeLessonVideoReady(course, lessonId);
 
         return course;
+    }
+
+    public static Guid MakeLessonVideoReady(Course course, Guid lessonId)
+    {
+        var assetId = Guid.NewGuid();
+
+        if (!course.AttachVideoAsset(lessonId, assetId).IsSuccess ||
+            !course.MarkVideoProcessing(assetId).IsSuccess ||
+            !course.MarkVideoReady(assetId, 600, 123_456).IsSuccess)
+        {
+            throw new InvalidOperationException("Expected the lesson video to become ready.");
+        }
+
+        return assetId;
     }
 
     public static Course CreateInReview(Guid instructorId)

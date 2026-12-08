@@ -123,6 +123,18 @@ namespace SkillSync.Catalogue.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<Guid>("VideoAssetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("VideoLengthSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("VideoSizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("VideoStatus")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("SectionId", "Position");

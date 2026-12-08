@@ -1,0 +1,165 @@
+using NSubstitute;
+
+using SkillSync.Catalogue.Application.Abstractions;
+using SkillSync.Catalogue.Application.Video;
+using SkillSync.Catalogue.Domain;
+using SkillSync.Catalogue.Infrastructure.Video;
+
+using SkillSync.SharedKernel.Results;
+
+namespace SkillSync.Catalogue.UnitTests.Application.Video;
+
+public class RequestVideoUploadHandlerTests
+{
+    private readonly ICourseRepository _repository = Substitute.For<ICourseRepository>();
+    private readonly FakeVideoService _videoService = new();
+
+    public RequestVideoUploadHandlerTests()
+    {
+        _repository
+            .SaveChangesAsync(Arg.Any<Course>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success());
+    }
+
+    [Fact]
+    public async Task Handle_WhenCourseDoesNotExist_ReturnsCourseNotFound()
+    {
+        _repository
+            .GetAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns((Course?)null);
+
+        var result = await CreateHandler().Handle(
+            new RequestVideoUploadCommand(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotFound, result.Error);
+    }
+
+    [Fact]
+    public async Task Handle_WhenNotOwner_ReturnsNotCourseOwner()
+    {
+        var course = DraftWithVideoLesson(Guid.NewGuid(), out var lesson);
+
+        _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new RequestVideoUploadCommand(course.Id, lesson.Id, Guid.NewGuid()),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.NotCourseOwner, result.Error);
+
+        await _repository.DidNotReceive()
+            .SaveChangesAsync(Arg.Any<Course>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenCourseIsNotDraft_ReturnsCourseNotEditable()
+    {
+        var instructorId = Guid.NewGuid();
+        var course = DraftWithVideoLesson(instructorId, out var lesson);
+
+        Assert.True(course.AttachVideoAsset(lesson.Id, Guid.NewGuid()).IsSuccess);
+        Assert.True(course.MarkVideoProcessing(lesson.VideoAssetId).IsSuccess);
+        Assert.True(course.MarkVideoReady(lesson.VideoAssetId, 600, 1).IsSuccess);
+        Assert.True(course.Submit().IsSuccess);
+
+        _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new RequestVideoUploadCommand(course.Id, lesson.Id, instructorId),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotEditable, result.Error);
+    }
+
+    [Fact]
+    public async Task Handle_WhenLessonDoesNotExist_ReturnsLessonNotFound()
+    {
+        var instructorId = Guid.NewGuid();
+        var course = DraftWithVideoLesson(instructorId, out _);
+
+        _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new RequestVideoUploadCommand(course.Id, Guid.NewGuid(), instructorId),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.LessonNotFound, result.Error);
+    }
+
+    [Fact]
+    public async Task Handle_WhenLessonIsNotVideo_ReturnsLessonNotVideo()
+    {
+        var instructorId = Guid.NewGuid();
+        var course = DraftWithVideoLesson(instructorId, out _);
+        var sectionId = course.Sections.First().Id;
+
+        var readingLessonId = course.AddLesson(sectionId, "Reading", "Reading", "link", 5, false).Value;
+
+        _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new RequestVideoUploadCommand(course.Id, readingLessonId, instructorId),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.LessonNotVideo, result.Error);
+    }
+
+    [Fact]
+    public async Task Handle_WhenVideoLesson_ReturnsTicketAndStartsUpload()
+    {
+        var instructorId = Guid.NewGuid();
+        var course = DraftWithVideoLesson(instructorId, out var lesson);
+
+        _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new RequestVideoUploadCommand(course.Id, lesson.Id, instructorId),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(lesson.Id, result.Value.AssetId);
+        Assert.Contains(lesson.Id.ToString(), result.Value.UploadUrl);
+        Assert.Equal(VideoStatus.Uploading, lesson.VideoStatus);
+        Assert.Equal(lesson.Id, lesson.VideoAssetId);
+
+        await _repository.Received(1)
+            .SaveChangesAsync(course, Arg.Any<CancellationToken>());
+    }
+
+    private static Course DraftWithVideoLesson(Guid instructorId, out Lesson lesson)
+    {
+        var course = Course.Create(
+            instructorId,
+            "Test Course",
+            1000,
+            "usd",
+            "Beginner",
+            "English",
+            CourseTestData.Now);
+
+        Assert.True(course.UpdateDetails(
+            "Test Course", "A short description", 1000, "USD", "Beginner", "English").IsSuccess);
+
+        var sectionId = course.AddSection("Section 1").Value;
+
+        Assert.True(course.AddLesson(
+            sectionId,
+            "Lesson 1",
+            LessonTypes.Video,
+            "https://example.com/lesson",
+            10,
+            false).IsSuccess);
+
+        lesson = course.Sections.First().Lessons.First();
+
+        return course;
+    }
+
+    private RequestVideoUploadHandler CreateHandler() => new(_repository, _videoService);
+}

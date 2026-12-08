@@ -75,4 +75,28 @@ internal static class CatalogueErrors
     public static readonly DomainError EmptySection = DomainError.Conflict(
         "Catalogue.EmptySection",
         "Every section needs at least one lesson before a course can be submitted for review.");
+
+    public static readonly DomainError VideoNotReady = DomainError.Conflict(
+        "Catalogue.VideoNotReady",
+        "Every video lesson needs a ready video before a course can be submitted for review.");
+
+    public static readonly DomainError InvalidVideoStatusMove = DomainError.Conflict(
+        "Catalogue.InvalidVideoStatusMove",
+        "The video is not in a status that allows this change.");
+
+    public static readonly DomainError VideoNotFound = DomainError.NotFound(
+        "Catalogue.VideoNotFound",
+        "No lesson in this course has a video with the given asset id.");
+
+    public static readonly DomainError LessonNotVideo = DomainError.NotFound(
+        "Catalogue.LessonNotVideo",
+        "The requested lesson is not a video lesson.");
+
+    public static readonly DomainError LessonNotFreePreview = DomainError.Conflict(
+        "Catalogue.LessonNotFreePreview",
+        "The requested lesson is not a free preview lesson.");
+
+    public static readonly DomainError InvalidWebhookSignature = DomainError.Unauthorized(
+        "Catalogue.InvalidWebhookSignature",
+        "The webhook signature is missing or invalid.");
 }

@@ -8,6 +8,8 @@ internal interface ICourseRepository
 {
     Task<Course?> GetAsync(Guid courseId, CancellationToken cancellationToken);
 
+    Task<Course?> GetByVideoAssetIdAsync(Guid assetId, CancellationToken cancellationToken);
+
     void Add(Course course);
 
     void Remove(Course course);

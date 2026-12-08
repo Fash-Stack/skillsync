@@ -138,6 +138,9 @@ internal sealed class Course
     public Section? FindSection(Guid sectionId) =>
         _sections.FirstOrDefault(section => section.Id == sectionId);
 
+    public Lesson? FindLesson(Guid lessonId) =>
+        _sections.SelectMany(section => section.Lessons).FirstOrDefault(lesson => lesson.Id == lessonId);
+
     public Result MoveSection(Guid sectionId, int newPosition)
     {
         var guard = EnsureDraft();
@@ -251,6 +254,13 @@ internal sealed class Course
         if (_sections.Any(section => section.Lessons.Count == 0))
             return Result.Failure(CatalogueErrors.EmptySection);
 
+        if (_sections
+            .SelectMany(section => section.Lessons)
+            .Any(lesson => lesson.Type == LessonTypes.Video && lesson.VideoStatus != VideoStatus.Ready))
+        {
+            return Result.Failure(CatalogueErrors.VideoNotReady);
+        }
+
         Status = CourseStatus.InReview;
         ReturnedReason = null;
 
@@ -316,9 +326,45 @@ internal sealed class Course
         return Result.Success();
     }
 
+    public Result AttachVideoAsset(Guid lessonId, Guid assetId)
+    {
+        var guard = EnsureDraft();
+
+        if (guard.IsFailure)
+            return guard;
+
+        var lesson = FindLesson(lessonId);
+
+        if (lesson is null)
+            return Result.Failure(CatalogueErrors.LessonNotFound);
+
+        if (lesson.Type != LessonTypes.Video)
+            return Result.Failure(CatalogueErrors.LessonNotVideo);
+
+        return lesson.StartUpload(assetId);
+    }
+
+    public Result MarkVideoProcessing(Guid assetId) =>
+        FindLessonByVideoAsset(assetId) is { } lesson
+            ? lesson.MarkProcessing()
+            : Result.Failure(CatalogueErrors.VideoNotFound);
+
+    public Result MarkVideoReady(Guid assetId, int lengthSeconds, long sizeBytes) =>
+        FindLessonByVideoAsset(assetId) is { } lesson
+            ? lesson.MarkReady(lengthSeconds, sizeBytes)
+            : Result.Failure(CatalogueErrors.VideoNotFound);
+
+    public Result MarkVideoFailed(Guid assetId) =>
+        FindLessonByVideoAsset(assetId) is { } lesson
+            ? lesson.MarkFailed()
+            : Result.Failure(CatalogueErrors.VideoNotFound);
+
     public void ClearDomainEvents() => _domainEvents.Clear();
 
-    private Result EnsureDraft()
+    private Lesson? FindLessonByVideoAsset(Guid assetId) =>
+        _sections.SelectMany(section => section.Lessons).FirstOrDefault(lesson => lesson.VideoAssetId == assetId);
+
+    public Result EnsureDraft()
     {
         if (Status != CourseStatus.Draft)
             return Result.Failure(CatalogueErrors.CourseNotEditable);
