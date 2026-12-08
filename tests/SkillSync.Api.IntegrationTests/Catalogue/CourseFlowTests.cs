@@ -18,56 +18,136 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private const string Password = "Password1!";
 
-    [Fact]
-    public async Task Instructor_can_publish_browse_and_unpublish_course()
+    // The auth endpoints are rate limited per IP (5 registrations / 10 logins per
+    // minute), so each test class run shares one instructor and one admin client.
+    private static HttpClient? _sharedInstructor;
+    private static HttpClient? _sharedAdmin;
+
+    private async Task<HttpClient> GetSharedInstructorAsync()
     {
-        var instructor = await CreateInstructorClientAsync();
-        var courseId = await CreatePublishableCourseAsync(instructor);
-
-        var publish = await instructor.PostAsync($"/courses/{courseId}/publish", null);
-        Assert.Equal(HttpStatusCode.NoContent, publish.StatusCode);
-
-        var deletePublished = await instructor.DeleteAsync($"/courses/{courseId}");
-        Assert.Equal(HttpStatusCode.Conflict, deletePublished.StatusCode);
-
-        using (var scope = factory.Services.CreateScope())
+        if (_sharedInstructor is null)
         {
-            var dbContext = scope.ServiceProvider.GetRequiredService<CatalogueDbContext>();
-            var eventType = typeof(CoursePublishedIntegrationEvent).FullName!;
-
-            Assert.True(await dbContext.OutboxMessages
-                .AnyAsync(message => message.Type == eventType));
+            _sharedInstructor = await CreateUserClientAsync(Roles.Instructor);
         }
 
+        return _sharedInstructor;
+    }
+
+    private async Task<HttpClient> GetSharedAdminAsync()
+    {
+        if (_sharedAdmin is null)
+        {
+            _sharedAdmin = await CreateUserClientAsync(Roles.Admin);
+        }
+
+        return _sharedAdmin;
+    }
+
+    [Fact]
+    public async Task Instructor_can_submit_admin_approves_and_owner_archives_then_restores()
+    {
+        var instructor = await GetSharedInstructorAsync();
+        var admin = await GetSharedAdminAsync();
+        var courseId = await CreateSubmitableCourseAsync(instructor);
+
+        var submit = await instructor.PostAsync($"/courses/{courseId}/submit", null);
+        Assert.Equal(HttpStatusCode.NoContent, submit.StatusCode);
+
         var anonymous = factory.CreateClient();
+
+        var hiddenDetail = await anonymous.GetAsync($"/courses/{courseId}");
+        Assert.Equal(HttpStatusCode.NotFound, hiddenDetail.StatusCode);
+
+        var hiddenList = await anonymous.GetFromJsonAsync<CourseListResponse>(
+            "/courses?page=1&pageSize=20");
+        Assert.NotNull(hiddenList);
+        Assert.DoesNotContain(hiddenList!.Items, item => item.Id == courseId);
+
+        var reviewList = await admin.GetFromJsonAsync<CourseListResponse>(
+            "/courses/review?page=1&pageSize=20");
+        Assert.NotNull(reviewList);
+        Assert.Contains(reviewList!.Items, item => item.Id == courseId);
+
+        var ownerList = await instructor.GetFromJsonAsync<CourseListResponse>(
+            "/courses/mine?page=1&pageSize=20");
+        Assert.NotNull(ownerList);
+        Assert.Contains(ownerList!.Items, item => item.Id == courseId && item.Status == "InReview");
+
+        var approve = await admin.PostAsync($"/courses/{courseId}/approve", null);
+        Assert.Equal(HttpStatusCode.NoContent, approve.StatusCode);
 
         var publishedList = await anonymous.GetFromJsonAsync<CourseListResponse>(
             "/courses?page=1&pageSize=20");
         Assert.NotNull(publishedList);
         Assert.Contains(publishedList!.Items, item => item.Id == courseId);
 
-        var detail = await anonymous.GetFromJsonAsync<CourseDetail>(
-            $"/courses/{courseId}");
+        var detail = await anonymous.GetFromJsonAsync<CourseDetail>($"/courses/{courseId}");
         Assert.NotNull(detail);
         Assert.Equal("Published", detail!.Status);
 
-        var unpublish = await instructor.PostAsync($"/courses/{courseId}/unpublish", null);
-        Assert.Equal(HttpStatusCode.NoContent, unpublish.StatusCode);
+        await AssertOutboxEventCountAsync<CoursePublishedIntegrationEvent>(1);
 
-        var unpublishedList = await anonymous.GetFromJsonAsync<CourseListResponse>(
+        await factory.ProcessOutboxAsync();
+
+        await AssertOutboxEventCountAsync<CoursePublishedIntegrationEvent>(1);
+
+        var archive = await instructor.PostAsync($"/courses/{courseId}/archive", null);
+        Assert.Equal(HttpStatusCode.NoContent, archive.StatusCode);
+
+        var archivedList = await anonymous.GetFromJsonAsync<CourseListResponse>(
             "/courses?page=1&pageSize=20");
-        Assert.NotNull(unpublishedList);
-        Assert.DoesNotContain(unpublishedList!.Items, item => item.Id == courseId);
+        Assert.NotNull(archivedList);
+        Assert.DoesNotContain(archivedList!.Items, item => item.Id == courseId);
 
-        var hiddenDetail = await anonymous.GetAsync($"/courses/{courseId}");
-        Assert.Equal(HttpStatusCode.NotFound, hiddenDetail.StatusCode);
+        var archivedDetail = await anonymous.GetAsync($"/courses/{courseId}");
+        Assert.Equal(HttpStatusCode.NotFound, archivedDetail.StatusCode);
 
-        var deleteUnpublished = await instructor.DeleteAsync($"/courses/{courseId}");
-        Assert.Equal(HttpStatusCode.Conflict, deleteUnpublished.StatusCode);
+        var ownerArchivedList = await instructor.GetFromJsonAsync<CourseListResponse>(
+            "/courses/mine?page=1&pageSize=20");
+        Assert.NotNull(ownerArchivedList);
+        Assert.Contains(ownerArchivedList!.Items,
+            item => item.Id == courseId && item.Status == "Archived");
+
+        var restore = await instructor.PostAsync($"/courses/{courseId}/restore", null);
+        Assert.Equal(HttpStatusCode.NoContent, restore.StatusCode);
+
+        var deleteRestored = await instructor.DeleteAsync($"/courses/{courseId}");
+        Assert.Equal(HttpStatusCode.Conflict, deleteRestored.StatusCode);
+
+        await AssertOutboxEventCountAsync<CourseArchivedIntegrationEvent>(1);
+
+        await factory.ProcessOutboxAsync();
+
+        await AssertOutboxEventCountAsync<CourseArchivedIntegrationEvent>(1);
     }
 
     [Fact]
-    public async Task Another_instructor_cannot_update_someone_elses_course()
+    public async Task Admin_can_return_in_review_course_to_draft_with_reason()
+    {
+        var instructor = await GetSharedInstructorAsync();
+        var admin = await GetSharedAdminAsync();
+        var courseId = await CreateSubmitableCourseAsync(instructor);
+
+        var submit = await instructor.PostAsync($"/courses/{courseId}/submit", null);
+        Assert.Equal(HttpStatusCode.NoContent, submit.StatusCode);
+
+        var missingReason = await admin.PostAsJsonAsync(
+            $"/courses/{courseId}/return",
+            new ReturnCourseRequest(" "));
+        Assert.Equal(HttpStatusCode.BadRequest, missingReason.StatusCode);
+
+        var @return = await admin.PostAsJsonAsync(
+            $"/courses/{courseId}/return",
+            new ReturnCourseRequest("The last section needs more lessons"));
+        Assert.Equal(HttpStatusCode.NoContent, @return.StatusCode);
+
+        var detail = await instructor.GetFromJsonAsync<CourseDetail>($"/courses/{courseId}");
+        Assert.NotNull(detail);
+        Assert.Equal("Draft", detail!.Status);
+    }
+
+    [Fact]
+    public async Task Another_instructor_cannot_update_or_submit_someone_elses_course()
     {
         var owner = await CreateInstructorClientAsync();
         var otherInstructor = await CreateInstructorClientAsync();
@@ -91,12 +171,32 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
                 "English"));
 
         Assert.Equal(HttpStatusCode.Unauthorized, update.StatusCode);
+
+        var submit = await otherInstructor.PostAsync($"/courses/{created.CourseId}/submit", null);
+        Assert.Equal(HttpStatusCode.Unauthorized, submit.StatusCode);
     }
 
-    private async Task<HttpClient> CreateInstructorClientAsync()
+    [Fact]
+    public async Task Role_gates_block_wrong_roles_on_transition_routes()
+    {
+        var instructor = await GetSharedInstructorAsync();
+        var courseId = await CreateSubmitableCourseAsync(instructor);
+
+        var approveByInstructor = await instructor.PostAsync($"/courses/{courseId}/approve", null);
+        Assert.Equal(HttpStatusCode.Forbidden, approveByInstructor.StatusCode);
+
+        var reviewListByInstructor = await instructor.GetAsync("/courses/review");
+        Assert.Equal(HttpStatusCode.Forbidden, reviewListByInstructor.StatusCode);
+
+        var admin = await GetSharedAdminAsync();
+        var restore = await admin.PostAsync($"/courses/{courseId}/restore", null);
+        Assert.Equal(HttpStatusCode.Forbidden, restore.StatusCode);
+    }
+
+    private async Task<HttpClient> CreateUserClientAsync(string role)
     {
         var client = factory.CreateClient();
-        var email = $"instructor-{Guid.NewGuid():N}@example.com";
+        var email = $"{role.ToLowerInvariant()}-{Guid.NewGuid():N}@example.com";
 
         var register = await client.PostAsJsonAsync(
             "/auth/register",
@@ -111,7 +211,7 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
             var user = await userManager.FindByEmailAsync(email);
             Assert.NotNull(user);
 
-            var addRole = await userManager.AddToRoleAsync(user!, Roles.Instructor);
+            var addRole = await userManager.AddToRoleAsync(user!, role);
             Assert.True(addRole.Succeeded);
         }
 
@@ -131,7 +231,10 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
         return client;
     }
 
-    private static async Task<Guid> CreatePublishableCourseAsync(HttpClient client)
+    private Task<HttpClient> CreateInstructorClientAsync() =>
+        CreateUserClientAsync(Roles.Instructor);
+
+    private static async Task<Guid> CreateSubmitableCourseAsync(HttpClient client)
     {
         var courseId = await CreateDraftCourseAsync(client);
 
@@ -182,6 +285,18 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
         return created!.CourseId;
     }
 
+    private async Task AssertOutboxEventCountAsync<TEvent>(int expected)
+    {
+        using var scope = factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<CatalogueDbContext>();
+        var eventType = typeof(TEvent).FullName!;
+
+        var count = await dbContext.OutboxMessages
+            .CountAsync(message => message.Type == eventType);
+
+        Assert.Equal(expected, count);
+    }
+
     private sealed record RegisterRequest(string Email, string Password);
 
     private sealed record LoginRequest(string Email, string Password);
@@ -217,13 +332,15 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
         bool FreePreview,
         int? Position);
 
+    private sealed record ReturnCourseRequest(string Reason);
+
     private sealed record CourseListResponse(
         IReadOnlyCollection<CourseListItem> Items,
         int Page,
         int PageSize,
         int TotalCount);
 
-    private sealed record CourseListItem(Guid Id, string Title);
+    private sealed record CourseListItem(Guid Id, string Title, string Status);
 
     private sealed record CourseDetail(Guid Id, string Title, string Status);
 }
