@@ -65,6 +65,36 @@ internal sealed class MuxVideoService(
             PlaybackLinkLifetime));
     }
 
+    public async Task<Result<VideoAssetState>> GetAssetStatusAsync(Guid assetId, CancellationToken cancellationToken)
+    {
+        var response = await httpClient.GetAsync($"video/v1/assets/{assetId}", cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+            return Result.Failure<VideoAssetState>(CatalogueErrors.VideoNotFound);
+
+        var body = await response.Content
+            .ReadFromJsonAsync<AssetStatusResponse>(MuxJson.Options, cancellationToken);
+
+        var status = body?.Data?.Status;
+
+        VideoAssetStateKind kind = status switch
+        {
+            "ready" => VideoAssetStateKind.Ready,
+            "errored" => VideoAssetStateKind.Failed,
+            _ => VideoAssetStateKind.Processing
+        };
+
+        if (kind != VideoAssetStateKind.Ready)
+            return Result.Success(new VideoAssetState(kind, null, null));
+
+        var data = body!.Data!;
+
+        return Result.Success(new VideoAssetState(
+            VideoAssetStateKind.Ready,
+            (int)Math.Round(data.Duration ?? 0),
+            0));
+    }
+
     public async Task<Result> DeleteVideoAsync(Guid assetId, CancellationToken cancellationToken)
     {
         var response = await httpClient.DeleteAsync($"video/v1/assets/{assetId}", cancellationToken);
@@ -127,6 +157,12 @@ internal sealed class MuxVideoService(
 
     private sealed record AssetData(
         [property: JsonPropertyName("playback_ids")] List<PlaybackId>? PlaybackIds);
+
+    private sealed record AssetStatusResponse(AssetStatusData? Data);
+
+    private sealed record AssetStatusData(
+        [property: JsonPropertyName("status")] string? Status,
+        [property: JsonPropertyName("duration")] double? Duration);
 
     private sealed record PlaybackId([property: JsonPropertyName("id")] string Id);
 }

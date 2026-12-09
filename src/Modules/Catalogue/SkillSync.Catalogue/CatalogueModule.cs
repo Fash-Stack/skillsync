@@ -148,6 +148,8 @@ public static class CatalogueModule
 
                 services.AddSingleton<IVideoService, FakeVideoService>();
                 services.AddScoped<IVideoWebhookProcessor, FakeVideoWebhookProcessor>();
+                services.AddScoped<IVideoReconciliationProcessor, VideoReconciliationProcessor>();
+                services.AddHostedService<VideoReconciliationBackgroundService>();
                 break;
 
             case "Mux":
@@ -165,6 +167,8 @@ public static class CatalogueModule
                 });
 
                 services.AddScoped<IVideoWebhookProcessor, MuxWebhookProcessor>();
+                services.AddScoped<IVideoReconciliationProcessor, VideoReconciliationProcessor>();
+                services.AddHostedService<VideoReconciliationBackgroundService>();
                 break;
 
             default:

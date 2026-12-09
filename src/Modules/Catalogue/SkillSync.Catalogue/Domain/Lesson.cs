@@ -15,6 +15,7 @@ internal sealed class Lesson
     public VideoStatus VideoStatus { get; private set; }
     public int? VideoLengthSeconds { get; private set; }
     public long? VideoSizeBytes { get; private set; }
+    public DateTimeOffset? VideoStatusChangedAtUtc { get; private set; }
 
     private Lesson()
     {
@@ -59,6 +60,7 @@ internal sealed class Lesson
         VideoStatus = VideoStatus.Uploading;
         VideoLengthSeconds = null;
         VideoSizeBytes = null;
+        VideoStatusChangedAtUtc = DateTimeOffset.UtcNow;
 
         return Result.Success();
     }
@@ -69,6 +71,8 @@ internal sealed class Lesson
             return Result.Failure(CatalogueErrors.InvalidVideoStatusMove);
 
         VideoStatus = VideoStatus.Processing;
+
+        VideoStatusChangedAtUtc = DateTimeOffset.UtcNow;
 
         return Result.Success();
     }
@@ -84,6 +88,7 @@ internal sealed class Lesson
         VideoStatus = VideoStatus.Ready;
         VideoLengthSeconds = lengthSeconds;
         VideoSizeBytes = sizeBytes;
+        VideoStatusChangedAtUtc = DateTimeOffset.UtcNow;
 
         return Result.Success();
     }
@@ -94,6 +99,8 @@ internal sealed class Lesson
             return Result.Failure(CatalogueErrors.InvalidVideoStatusMove);
 
         VideoStatus = VideoStatus.Failed;
+
+        VideoStatusChangedAtUtc = DateTimeOffset.UtcNow;
 
         return Result.Success();
     }

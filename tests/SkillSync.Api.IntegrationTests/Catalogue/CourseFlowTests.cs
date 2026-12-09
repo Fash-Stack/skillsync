@@ -170,10 +170,10 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
                 "Beginner",
                 "English"));
 
-        Assert.Equal(HttpStatusCode.Unauthorized, update.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, update.StatusCode);
 
         var submit = await otherInstructor.PostAsync($"/courses/{created.CourseId}/submit", null);
-        Assert.Equal(HttpStatusCode.Unauthorized, submit.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, submit.StatusCode);
     }
 
     [Fact]

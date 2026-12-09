@@ -1,5 +1,7 @@
 using NSubstitute;
 
+using Microsoft.Extensions.Options;
+
 using SkillSync.Catalogue.Application.Abstractions;
 using SkillSync.Catalogue.Application.Video;
 using SkillSync.Catalogue.Domain;
@@ -29,7 +31,7 @@ public class RequestVideoUploadHandlerTests
             .Returns((Course?)null);
 
         var result = await CreateHandler().Handle(
-            new RequestVideoUploadCommand(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()),
+            new RequestVideoUploadCommand(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "video/mp4", 1000),
             CancellationToken.None);
 
         Assert.True(result.IsFailure);
@@ -44,7 +46,7 @@ public class RequestVideoUploadHandlerTests
         _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
 
         var result = await CreateHandler().Handle(
-            new RequestVideoUploadCommand(course.Id, lesson.Id, Guid.NewGuid()),
+            new RequestVideoUploadCommand(course.Id, lesson.Id, Guid.NewGuid(), "video/mp4", 1000),
             CancellationToken.None);
 
         Assert.True(result.IsFailure);
@@ -68,7 +70,7 @@ public class RequestVideoUploadHandlerTests
         _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
 
         var result = await CreateHandler().Handle(
-            new RequestVideoUploadCommand(course.Id, lesson.Id, instructorId),
+            new RequestVideoUploadCommand(course.Id, lesson.Id, instructorId, "video/mp4", 1000),
             CancellationToken.None);
 
         Assert.True(result.IsFailure);
@@ -84,7 +86,7 @@ public class RequestVideoUploadHandlerTests
         _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
 
         var result = await CreateHandler().Handle(
-            new RequestVideoUploadCommand(course.Id, Guid.NewGuid(), instructorId),
+            new RequestVideoUploadCommand(course.Id, Guid.NewGuid(), instructorId, "video/mp4", 1000),
             CancellationToken.None);
 
         Assert.True(result.IsFailure);
@@ -103,7 +105,7 @@ public class RequestVideoUploadHandlerTests
         _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
 
         var result = await CreateHandler().Handle(
-            new RequestVideoUploadCommand(course.Id, readingLessonId, instructorId),
+            new RequestVideoUploadCommand(course.Id, readingLessonId, instructorId, "video/mp4", 1000),
             CancellationToken.None);
 
         Assert.True(result.IsFailure);
@@ -119,7 +121,7 @@ public class RequestVideoUploadHandlerTests
         _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
 
         var result = await CreateHandler().Handle(
-            new RequestVideoUploadCommand(course.Id, lesson.Id, instructorId),
+            new RequestVideoUploadCommand(course.Id, lesson.Id, instructorId, "video/mp4", 1000),
             CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -130,6 +132,40 @@ public class RequestVideoUploadHandlerTests
 
         await _repository.Received(1)
             .SaveChangesAsync(course, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenFileTypeNotAllowed_ReturnsInvalidVideoFileType()
+    {
+        var instructorId = Guid.NewGuid();
+        var course = DraftWithVideoLesson(instructorId, out var lesson);
+
+        _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new RequestVideoUploadCommand(
+                course.Id, lesson.Id, instructorId, "application/zip", 1000),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.InvalidVideoFileType, result.Error);
+    }
+
+    [Fact]
+    public async Task Handle_WhenFileSizeExceedsMax_ReturnsVideoFileTooLarge()
+    {
+        var instructorId = Guid.NewGuid();
+        var course = DraftWithVideoLesson(instructorId, out var lesson);
+
+        _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new RequestVideoUploadCommand(
+                course.Id, lesson.Id, instructorId, "video/mp4", VideoOptions.DefaultMaxUploadSizeBytes + 1),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.VideoFileTooLarge, result.Error);
     }
 
     private static Course DraftWithVideoLesson(Guid instructorId, out Lesson lesson)
@@ -161,5 +197,6 @@ public class RequestVideoUploadHandlerTests
         return course;
     }
 
-    private RequestVideoUploadHandler CreateHandler() => new(_repository, _videoService);
+    private RequestVideoUploadHandler CreateHandler() =>
+        new(_repository, _videoService, Options.Create(new VideoOptions()));
 }

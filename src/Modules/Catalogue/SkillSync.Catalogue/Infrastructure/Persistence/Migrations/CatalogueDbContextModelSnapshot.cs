@@ -135,6 +135,9 @@ namespace SkillSync.Catalogue.Infrastructure.Persistence.Migrations
                     b.Property<int>("VideoStatus")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("VideoStatusChangedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("Id");
 
                     b.HasIndex("SectionId", "Position");

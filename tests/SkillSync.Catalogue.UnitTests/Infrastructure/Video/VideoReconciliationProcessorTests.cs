@@ -1,0 +1,143 @@
+using NSubstitute;
+
+using SkillSync.Catalogue.Application.Abstractions;
+using SkillSync.Catalogue.Domain;
+using SkillSync.Catalogue.Infrastructure.Video;
+
+using SkillSync.SharedKernel.Results;
+
+namespace SkillSync.Catalogue.UnitTests.Infrastructure.Video;
+
+public class VideoReconciliationProcessorTests
+{
+    private readonly ICourseRepository _repository = Substitute.For<ICourseRepository>();
+    private readonly StubVideoService _videoService = new();
+
+    public VideoReconciliationProcessorTests()
+    {
+        _repository
+            .SaveChangesAsync(Arg.Any<Course>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success());
+    }
+
+    [Fact]
+    public async Task ProcessCourses_WhenProviderReportsReady_MarksVideoReadyAndSaves()
+    {
+        var course = CreateProcessingCourse(out var lesson);
+        _videoService.Status = new Func<Guid, Task<Result<VideoAssetState>>>(
+            _ => Task.FromResult(Result.Success(new VideoAssetState(
+                VideoAssetStateKind.Ready, 90, 4096))));
+
+        var processor = CreateProcessor();
+
+        await processor.ProcessCoursesAsync(new[] { course }, CancellationToken.None);
+
+        Assert.Equal(VideoStatus.Ready, lesson.VideoStatus);
+        Assert.Equal(90, lesson.VideoLengthSeconds);
+        Assert.Equal(4096, lesson.VideoSizeBytes);
+
+        await _repository.Received(1)
+            .SaveChangesAsync(course, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ProcessCourses_WhenProviderStillProcessing_LeavesVideoInProcessing()
+    {
+        var course = CreateProcessingCourse(out var lesson);
+        _videoService.Status = new Func<Guid, Task<Result<VideoAssetState>>>(
+            _ => Task.FromResult(Result.Success(new VideoAssetState(
+                VideoAssetStateKind.Processing, null, null))));
+
+        var processor = CreateProcessor();
+
+        await processor.ProcessCoursesAsync(new[] { course }, CancellationToken.None);
+
+        Assert.Equal(VideoStatus.Processing, lesson.VideoStatus);
+
+        await _repository.DidNotReceive()
+            .SaveChangesAsync(Arg.Any<Course>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ProcessCourses_WhenProviderReportsFailed_MarksVideoFailedAndSaves()
+    {
+        var course = CreateProcessingCourse(out var lesson);
+        _videoService.Status = new Func<Guid, Task<Result<VideoAssetState>>>(
+            _ => Task.FromResult(Result.Success(new VideoAssetState(
+                VideoAssetStateKind.Failed, null, null))));
+
+        var processor = CreateProcessor();
+
+        await processor.ProcessCoursesAsync(new[] { course }, CancellationToken.None);
+
+        Assert.Equal(VideoStatus.Failed, lesson.VideoStatus);
+
+        await _repository.Received(1)
+            .SaveChangesAsync(course, Arg.Any<CancellationToken>());
+    }
+
+    private static Course CreateProcessingCourse(out Lesson lesson)
+    {
+        var course = Course.Create(
+            Guid.NewGuid(),
+            "Test Course",
+            1000,
+            "usd",
+            "Beginner",
+            "English",
+            CourseTestData.Now);
+
+        Assert.True(course.UpdateDetails(
+            "Test Course",
+            "A short description",
+            1000,
+            "USD",
+            "Beginner",
+            "English").IsSuccess);
+
+        var sectionId = course.AddSection("Section 1").Value;
+
+        Assert.True(course.AddLesson(
+            sectionId,
+            "Lesson 1",
+            LessonTypes.Video,
+            "https://example.com/lesson",
+            10,
+            false).IsSuccess);
+
+        lesson = course.Sections.First().Lessons.First();
+
+        var assetId = Guid.NewGuid();
+
+        Assert.True(course.AttachVideoAsset(lesson.Id, assetId).IsSuccess);
+        Assert.True(course.MarkVideoProcessing(assetId).IsSuccess);
+
+        return course;
+    }
+
+    private VideoReconciliationProcessor CreateProcessor() =>
+        new(
+            null!,
+            _videoService,
+            Options.Create(new VideoOptions()),
+            _repository);
+
+    private sealed class StubVideoService : IVideoService
+    {
+        public Func<Guid, Task<Result<VideoAssetState>>> Status { get; set; } =
+            _ => Task.FromResult(Result.Success(new VideoAssetState(
+                VideoAssetStateKind.Ready, null, null)));
+
+        public Task<Result<VideoUploadTicket>> CreateUploadAsync(Guid lessonId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<Result<VideoPlaybackLink>> GetPlayLinkAsync(Guid assetId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<Result<VideoAssetState>> GetAssetStatusAsync(Guid assetId, CancellationToken cancellationToken) =>
+            Status(assetId);
+
+        public Task<Result> DeleteVideoAsync(Guid assetId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
+}

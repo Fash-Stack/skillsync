@@ -361,7 +361,7 @@ internal sealed class Course
 
     public void ClearDomainEvents() => _domainEvents.Clear();
 
-    private Lesson? FindLessonByVideoAsset(Guid assetId) =>
+    public Lesson? FindLessonByVideoAsset(Guid assetId) =>
         _sections.SelectMany(section => section.Lessons).FirstOrDefault(lesson => lesson.VideoAssetId == assetId);
 
     public Result EnsureDraft()

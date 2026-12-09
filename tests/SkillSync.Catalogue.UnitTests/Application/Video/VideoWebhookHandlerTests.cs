@@ -82,7 +82,7 @@ public class VideoWebhookHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenReadyEventForReadyLesson_ReturnsInvalidVideoStatusMove()
+    public async Task Handle_WhenReadyEventRedelivered_SkipsStateChangeAndSave()
     {
         var course = DraftWithVideoLesson(out var lesson);
         CourseTestData.MakeLessonVideoReady(course, lesson.Id);
@@ -96,8 +96,33 @@ public class VideoWebhookHandlerTests
             WebhookCommand("ready", lesson.VideoAssetId),
             CancellationToken.None);
 
-        Assert.True(result.IsFailure);
-        Assert.Equal(CatalogueErrors.InvalidVideoStatusMove, result.Error);
+        Assert.True(result.IsSuccess);
+
+        await _repository.DidNotReceive()
+            .SaveChangesAsync(Arg.Any<Course>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenFailedEventRedelivered_SkipsStateChangeAndSave()
+    {
+        var course = DraftWithVideoLesson(out var lesson);
+
+        Assert.True(course.AttachVideoAsset(lesson.Id, lesson.Id).IsSuccess);
+        Assert.True(course.MarkVideoProcessing(lesson.Id).IsSuccess);
+        Assert.True(course.MarkVideoFailed(lesson.Id).IsSuccess);
+
+        _repository
+            .GetByVideoAssetIdAsync(lesson.Id, Arg.Any<CancellationToken>())
+            .Returns(course);
+
+        var result = await CreateHandler().Handle(
+            WebhookCommand("failed", lesson.Id),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+
+        await _repository.DidNotReceive()
+            .SaveChangesAsync(Arg.Any<Course>(), Arg.Any<CancellationToken>());
     }
 
     private static HandleVideoWebhookCommand WebhookCommand(

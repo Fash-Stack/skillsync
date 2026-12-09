@@ -43,6 +43,8 @@ internal sealed class LessonConfiguration : IEntityTypeConfiguration<Lesson>
 
         builder.Property(lesson => lesson.VideoSizeBytes);
 
+        builder.Property(lesson => lesson.VideoStatusChangedAtUtc);
+
         builder.HasIndex("SectionId", nameof(Lesson.Position));
     }
 }

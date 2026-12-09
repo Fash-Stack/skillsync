@@ -1,6 +1,8 @@
 using SkillSync.Catalogue.Application.Abstractions;
 using SkillSync.Catalogue.Domain;
 
+using Microsoft.Extensions.Options;
+
 using SkillSync.SharedKernel.Messaging;
 using SkillSync.SharedKernel.Results;
 
@@ -8,7 +10,8 @@ namespace SkillSync.Catalogue.Application.Video;
 
 internal sealed class RequestVideoUploadHandler(
     ICourseRepository courseRepository,
-    IVideoService videoService)
+    IVideoService videoService,
+    IOptions<VideoOptions> options)
     : ICommandHandler<RequestVideoUploadCommand, RequestVideoUploadResponse>
 {
     public async Task<Result<RequestVideoUploadResponse>> Handle(
@@ -33,6 +36,15 @@ internal sealed class RequestVideoUploadHandler(
 
         if (lesson.Type != LessonTypes.Video)
             return Result.Failure<RequestVideoUploadResponse>(CatalogueErrors.LessonNotVideo);
+
+        if (command.FileType is null ||
+            !options.Value.AllowedFileTypes.Contains(command.FileType, StringComparer.OrdinalIgnoreCase))
+        {
+            return Result.Failure<RequestVideoUploadResponse>(CatalogueErrors.InvalidVideoFileType);
+        }
+
+        if (command.FileSizeBytes <= 0 || command.FileSizeBytes > options.Value.MaxUploadSizeBytes)
+            return Result.Failure<RequestVideoUploadResponse>(CatalogueErrors.VideoFileTooLarge);
 
         var ticket = await videoService.CreateUploadAsync(command.LessonId, cancellationToken);
 

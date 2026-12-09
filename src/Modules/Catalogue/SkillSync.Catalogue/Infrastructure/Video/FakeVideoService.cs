@@ -33,6 +33,19 @@ internal sealed class FakeVideoService : IVideoService
         return Task.FromResult(Result.Success(link));
     }
 
+    public Task<Result<VideoAssetState>> GetAssetStatusAsync(Guid assetId, CancellationToken cancellationToken)
+    {
+        if (assetId == Guid.Empty)
+            return Task.FromResult(Result.Failure<VideoAssetState>(CatalogueErrors.VideoNotFound));
+
+        var state = new VideoAssetState(
+            VideoAssetStateKind.Ready,
+            LengthSeconds: 0,
+            SizeBytes: 0);
+
+        return Task.FromResult(Result.Success(state));
+    }
+
     public Task<Result> DeleteVideoAsync(Guid assetId, CancellationToken cancellationToken)
     {
         if (assetId == Guid.Empty)

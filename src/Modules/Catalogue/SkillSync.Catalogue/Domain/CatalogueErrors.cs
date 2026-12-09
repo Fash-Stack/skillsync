@@ -8,7 +8,7 @@ internal static class CatalogueErrors
         "Catalogue.MissingSubject",
         "The request has no valid user identity.");
 
-    public static readonly DomainError NotCourseOwner = DomainError.Unauthorized(
+    public static readonly DomainError NotCourseOwner = DomainError.Forbidden(
         "Catalogue.NotCourseOwner",
         "Only the course owner can perform this action.");
 
@@ -99,4 +99,12 @@ internal static class CatalogueErrors
     public static readonly DomainError InvalidWebhookSignature = DomainError.Unauthorized(
         "Catalogue.InvalidWebhookSignature",
         "The webhook signature is missing or invalid.");
+
+    public static readonly DomainError InvalidVideoFileType = DomainError.Validation(
+        "Catalogue.InvalidVideoFileType",
+        "The video file type must be one of the allowed values.");
+
+    public static readonly DomainError VideoFileTooLarge = DomainError.Validation(
+        "Catalogue.VideoFileTooLarge",
+        "The video file exceeds the maximum allowed size.");
 }

@@ -31,6 +31,15 @@ internal sealed class HandleVideoWebhookHandler(
         if (course is null)
             return Result.Success();
 
+        // Ignore redelivered events: the state move has already been applied.
+        var currentStatus = course.FindLessonByVideoAsset(@event.AssetId)?.VideoStatus;
+
+        if (@event.Action == VideoWebhookAction.Ready && currentStatus == VideoStatus.Ready)
+            return Result.Success();
+
+        if (@event.Action == VideoWebhookAction.Failed && currentStatus == VideoStatus.Failed)
+            return Result.Success();
+
         var result = @event.Action == VideoWebhookAction.Ready
             ? MarkVideoReady(course, @event)
             : course.MarkVideoFailed(@event.AssetId);

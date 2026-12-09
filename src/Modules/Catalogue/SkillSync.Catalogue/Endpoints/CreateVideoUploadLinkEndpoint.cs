@@ -2,6 +2,7 @@ using System.Security.Claims;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 using SkillSync.Catalogue.Application.Video;
@@ -30,6 +31,7 @@ internal static class CreateVideoUploadLinkEndpoint
     private static async Task<Result<RequestVideoUploadResponse>> UploadLinkAsync(
         Guid courseId,
         Guid lessonId,
+        [FromBody] CreateVideoUploadLinkRequest request,
         ClaimsPrincipal user,
         ICommandHandler<RequestVideoUploadCommand, RequestVideoUploadResponse> handler,
         CancellationToken cancellationToken)
@@ -40,7 +42,12 @@ internal static class CreateVideoUploadLinkEndpoint
             return Result.Failure<RequestVideoUploadResponse>(CatalogueErrors.MissingSubject);
 
         return await handler.Handle(
-            new RequestVideoUploadCommand(courseId, lessonId, instructorId.Value),
+            new RequestVideoUploadCommand(
+                courseId,
+                lessonId,
+                instructorId.Value,
+                request.FileType,
+                request.FileSizeBytes),
             cancellationToken);
     }
 }
