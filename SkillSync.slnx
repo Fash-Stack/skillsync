@@ -39,5 +39,8 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SkillSync.ArchitectureTests/SkillSync.ArchitectureTests.csproj" />
+    <Project Path="tests/SkillSync.Api.IntegrationTests/SkillSync.Api.IntegrationTests.csproj" />
+    <Project Path="tests/SkillSync.Catalogue.UnitTests/SkillSync.Catalogue.UnitTests.csproj" />
+    <Project Path="tests/SkillSync.Identity.UnitTests/SkillSync.Identity.UnitTests.csproj" />
   </Folder>
 </Solution>
