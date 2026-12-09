@@ -39,8 +39,10 @@ internal sealed class ResendEmailSender(
 
         if (!response.IsSuccessStatusCode)
         {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
             throw new InvalidOperationException(
-                $"Resend email request failed with status {(int)response.StatusCode}.");
+                $"Resend email request failed with status {(int)response.StatusCode}: {body}.");
         }
     }
 
