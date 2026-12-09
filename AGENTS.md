@@ -38,6 +38,10 @@ Guidance for AI agents working in this repo. Keep changes verified against code 
 - Tracked junk at repo root (`IIdentityOutboxProcessor.cs`, `rcModules…User.cs`) belongs to no project; safe to delete/ignore.
 - `.github/dependonabot.yml` is misspelled (should be `dependabot.yml`), so Dependabot is inactive; renaming it is a valid fix.
 
+## Email (Identity module)
+- Provider: Resend (HTTP API, https://api.resend.com/). Config section `Email`: `Email:Provider` (`Fake`/`Resend`), `Email:WebAppBaseUrl`, `Email:Resend:ApiKey`, `Email:Resend:From`. User-secrets keys: `Email__Provider`, `Email__WebAppBaseUrl`, `Email__Resend__ApiKey`, `Email__Resend__From`. Render env vars use the same double-underscore names.
+- Fake sender is used only outside production; production requires ApiKey and From.
+
 ## Repo etiquette
 
 - Branch off `main` as `feature/<name>`, `chore/<name>`, or `fix/<name>`.

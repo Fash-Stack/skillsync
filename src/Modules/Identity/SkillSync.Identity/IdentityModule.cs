@@ -209,7 +209,10 @@ public static class IdentityModule
             }
 
             services.AddHttpClient<IEmailSender, ResendEmailSender>(client =>
-                client.BaseAddress = new Uri("https://api.resend.com/"));
+            {
+                client.BaseAddress = new Uri("https://api.resend.com/");
+                client.Timeout = TimeSpan.FromSeconds(10);
+            });
 
             return;
         }
