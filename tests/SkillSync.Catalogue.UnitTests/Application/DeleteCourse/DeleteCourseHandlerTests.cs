@@ -11,11 +11,16 @@ namespace SkillSync.Catalogue.UnitTests.Application.DeleteCourse;
 public class DeleteCourseHandlerTests
 {
     private readonly ICourseRepository _repository = Substitute.For<ICourseRepository>();
+    private readonly IVideoService _videoService = Substitute.For<IVideoService>();
 
     public DeleteCourseHandlerTests()
     {
         _repository
             .SaveChangesAsync(Arg.Any<Course>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success());
+
+        _videoService
+            .DeleteVideoAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(Result.Success());
     }
 
@@ -117,5 +122,5 @@ public class DeleteCourseHandlerTests
         _repository.DidNotReceive().Remove(Arg.Any<Course>());
     }
 
-    private DeleteCourseHandler CreateHandler() => new(_repository);
+    private DeleteCourseHandler CreateHandler() => new(_repository, _videoService);
 }

@@ -7,7 +7,8 @@ using SkillSync.SharedKernel.Results;
 namespace SkillSync.Catalogue.Application.DeleteCourse;
 
 internal sealed class DeleteCourseHandler(
-    ICourseRepository courseRepository)
+    ICourseRepository courseRepository,
+    IVideoService videoService)
     : ICommandHandler<DeleteCourseCommand>
 {
     public async Task<Result> Handle(
@@ -25,8 +26,23 @@ internal sealed class DeleteCourseHandler(
         if (course.Status != CourseStatus.Draft || course.HasEverBeenPublished)
             return Result.Failure(CatalogueErrors.CourseNotDeletable);
 
+        var assetIds = course.Sections
+            .SelectMany(section => section.Lessons)
+            .Select(lesson => lesson.VideoAssetId)
+            .Where(assetId => assetId != Guid.Empty)
+            .Distinct()
+            .ToList();
+
         courseRepository.Remove(course);
 
-        return await courseRepository.SaveChangesAsync(course, cancellationToken);
+        var saveResult = await courseRepository.SaveChangesAsync(course, cancellationToken);
+
+        if (saveResult.IsFailure)
+            return saveResult;
+
+        foreach (var assetId in assetIds)
+            await videoService.DeleteVideoAsync(assetId, cancellationToken);
+
+        return Result.Success();
     }
 }

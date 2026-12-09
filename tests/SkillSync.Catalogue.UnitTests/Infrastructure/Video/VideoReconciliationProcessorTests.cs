@@ -4,6 +4,8 @@ using SkillSync.Catalogue.Application.Abstractions;
 using SkillSync.Catalogue.Domain;
 using SkillSync.Catalogue.Infrastructure.Video;
 
+using Microsoft.Extensions.Options;
+
 using SkillSync.SharedKernel.Results;
 
 namespace SkillSync.Catalogue.UnitTests.Infrastructure.Video;
