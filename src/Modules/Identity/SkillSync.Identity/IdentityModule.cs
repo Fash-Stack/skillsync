@@ -70,6 +70,7 @@ public static class IdentityModule
         services.AddSingleton<ITokenService, JwtTokenService>();
         services.AddScoped<IIdentityUserService, IdentityUserService>();
         services.AddScoped<IdentityRoleSeeder>();
+        services.AddScoped<IdentityUserSeeder>();
         services.AddScoped<
             ICommandHandler<RegisterCommand, RegisterResponse>, RegisterHandler>();
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();
@@ -265,6 +266,11 @@ public static class IdentityModule
             .GetRequiredService<IdentityRoleSeeder>();
 
         await roleSeeder.SeedAsync(cancellationToken);
+
+        var userSeeder = scope.ServiceProvider
+            .GetRequiredService<IdentityUserSeeder>();
+
+        await userSeeder.SeedAsync(cancellationToken);
     }
 
     public static IEndpointRouteBuilder MapIdentityEndpoints(
