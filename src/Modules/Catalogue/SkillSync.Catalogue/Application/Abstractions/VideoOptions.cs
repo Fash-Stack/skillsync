@@ -12,7 +12,10 @@ internal sealed class VideoOptions
 
     public string CorsOrigin { get; init; } = string.Empty;
 
-    public string[] AllowedFileTypes { get; init; } = ["video/mp4", "video/quicktime", "video/webm"];
+    public static readonly string[] DefaultAllowedFileTypes =
+        ["video/mp4", "video/quicktime", "video/webm"];
+
+    public string[] AllowedFileTypes { get; set; } = [.. DefaultAllowedFileTypes];
 
     public const long DefaultMaxUploadSizeBytes = 536_870_912;
 

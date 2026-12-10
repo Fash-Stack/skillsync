@@ -133,11 +133,24 @@ public static class CatalogueModule
         IConfiguration configuration,
         IHostEnvironment environment)
     {
-        services.Configure<VideoOptions>(configuration.GetSection(VideoOptions.SectionName));
+        var videoSection = configuration.GetSection(VideoOptions.SectionName);
 
-        var options = configuration
-            .GetSection(VideoOptions.SectionName)
-            .Get<VideoOptions>() ?? new VideoOptions();
+        var options = videoSection.Get<VideoOptions>() ?? new VideoOptions();
+
+        if (options.MaxUploadSizeBytes <= 0)
+            throw new InvalidOperationException(
+                "Video:MaxUploadSizeBytes must be greater than zero.");
+
+        if (options.ProcessingTimeoutMinutes <= 0)
+            throw new InvalidOperationException(
+                "Video:ProcessingTimeoutMinutes must be greater than zero.");
+
+        var allowedFileTypes = NormalizeAllowedFileTypes(
+            videoSection.GetSection(nameof(VideoOptions.AllowedFileTypes)).Get<string[]>());
+
+        services.Configure<VideoOptions>(videoSection);
+        services.PostConfigure<VideoOptions>(
+            video => video.AllowedFileTypes = allowedFileTypes);
 
         switch (options.Provider.Trim())
         {
@@ -159,6 +172,9 @@ public static class CatalogueModule
                 if (string.IsNullOrWhiteSpace(options.WebhookSigningSecret))
                     throw new InvalidOperationException("The video webhook signing secret is missing.");
 
+                if (string.IsNullOrWhiteSpace(options.CorsOrigin))
+                    throw new InvalidOperationException("Video:CorsOrigin is missing.");
+
                 services.AddHttpClient<IVideoService, MuxVideoService>(client =>
                 {
                     client.BaseAddress = new Uri("https://api.mux.com/");
@@ -175,6 +191,19 @@ public static class CatalogueModule
                 throw new InvalidOperationException(
                     $"Unknown video provider '{options.Provider}'.");
         }
+    }
+
+    private static string[] NormalizeAllowedFileTypes(string[]? configured)
+    {
+        var fileTypes = (configured ?? [])
+            .Where(fileType => !string.IsNullOrWhiteSpace(fileType))
+            .Select(fileType => fileType.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        return fileTypes.Length == 0
+            ? [.. VideoOptions.DefaultAllowedFileTypes]
+            : fileTypes;
     }
 
     public static async Task InitializeAsync(
