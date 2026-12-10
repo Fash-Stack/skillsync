@@ -31,6 +31,8 @@ internal sealed class IdentityDbContext
         modelBuilder.HasDefaultSchema("identity");
 
         modelBuilder.ApplyConfiguration(
+            new ApplicationUserConfiguration());
+        modelBuilder.ApplyConfiguration(
             new RefreshTokenConfiguration());
         modelBuilder.ApplyConfiguration(new OutboxMessageConfiguration());
     }

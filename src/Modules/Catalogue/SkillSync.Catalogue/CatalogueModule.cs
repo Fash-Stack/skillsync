@@ -67,7 +67,7 @@ public static class CatalogueModule
             IQueryHandler<GetPublishedCourseQuery, CourseDetailResponse>,
             GetPublishedCourseHandler>();
         services.AddScoped<
-            IQueryHandler<ListMyCoursesQuery, PagedResult<CourseListItemResponse>>,
+            IQueryHandler<ListMyCoursesQuery, PagedResult<MyCourseListItemResponse>>,
             ListMyCoursesHandler>();
         services.AddScoped<
             IQueryHandler<ListCoursesInReviewQuery, PagedResult<CourseListItemResponse>>,

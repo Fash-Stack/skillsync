@@ -4,4 +4,5 @@ namespace SkillSync.Identity.Application.Register;
 
 internal sealed record RegisterCommand(
     string Email,
-    string Password) : ICommand<RegisterResponse>;
+    string Password,
+    string DisplayName) : ICommand<RegisterResponse>;

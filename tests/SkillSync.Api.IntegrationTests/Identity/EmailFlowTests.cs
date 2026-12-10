@@ -200,7 +200,7 @@ public class EmailFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var response = await client.PostAsJsonAsync(
             "/auth/register",
-            new RegisterRequest(email, Password));
+            new RegisterRequest(email, Password, "Test Student"));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
@@ -275,7 +275,10 @@ public class EmailFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
         return problem!;
     }
 
-    private sealed record RegisterRequest(string Email, string Password);
+    private sealed record RegisterRequest(
+        string Email,
+        string Password,
+        string DisplayName);
 
     private sealed record RegisterResponse(Guid UserId);
 

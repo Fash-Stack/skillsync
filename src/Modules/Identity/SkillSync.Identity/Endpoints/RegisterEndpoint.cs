@@ -30,7 +30,8 @@ internal static class RegisterEndpoint
     {
         var command = new RegisterCommand(
             request.Email,
-            request.Password);
+            request.Password,
+            request.DisplayName);
 
         return await handler.Handle(command, cancellationToken);
     }
@@ -38,4 +39,5 @@ internal static class RegisterEndpoint
 
 internal sealed record RegisterRequest(
     string Email,
-    string Password);
+    string Password,
+    string DisplayName);

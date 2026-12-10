@@ -16,6 +16,7 @@ internal sealed class RegisterHandler(
         var createUserResult = await identityUserService.CreateUserAsync(
             command.Email,
             command.Password,
+            command.DisplayName,
             Roles.Student,
             cancellationToken);
 

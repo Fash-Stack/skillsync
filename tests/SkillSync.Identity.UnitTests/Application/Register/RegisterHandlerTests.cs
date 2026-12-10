@@ -22,6 +22,7 @@ public class RegisterHandlerTests
             .CreateUserAsync(
                 Arg.Any<string>(),
                 Arg.Any<string>(),
+                Arg.Any<string>(),
                 Roles.Student,
                 Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(Result.Success(userId)));
@@ -29,7 +30,7 @@ public class RegisterHandlerTests
         var handler = new RegisterHandler(_identityUserService);
 
         var result = await handler.Handle(
-            new RegisterCommand("student@example.com", "Password1!"),
+            new RegisterCommand("student@example.com", "Password1!", "Sam Student"),
             CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -38,6 +39,7 @@ public class RegisterHandlerTests
         await _identityUserService.Received(1).CreateUserAsync(
             "student@example.com",
             "Password1!",
+            "Sam Student",
             Roles.Student,
             Arg.Any<CancellationToken>());
     }
@@ -50,6 +52,7 @@ public class RegisterHandlerTests
                 Arg.Any<string>(),
                 Arg.Any<string>(),
                 Arg.Any<string>(),
+                Arg.Any<string>(),
                 Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(
                 Result.Failure<Guid>(IdentityErrors.DuplicateEmail)));
@@ -57,7 +60,7 @@ public class RegisterHandlerTests
         var handler = new RegisterHandler(_identityUserService);
 
         var result = await handler.Handle(
-            new RegisterCommand("student@example.com", "Password1!"),
+            new RegisterCommand("student@example.com", "Password1!", "Sam Student"),
             CancellationToken.None);
 
         Assert.True(result.IsFailure);

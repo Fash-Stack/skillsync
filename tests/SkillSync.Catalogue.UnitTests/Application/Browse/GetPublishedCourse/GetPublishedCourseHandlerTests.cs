@@ -42,6 +42,7 @@ public class GetPublishedCourseHandlerTests
         Assert.Equal(course.Id, result.Value.Id);
         Assert.Equal("Published", result.Value.Status);
         Assert.Single(result.Value.Sections);
+        Assert.Null(result.Value.ReturnedReason);
     }
 
     [Fact]
@@ -96,8 +97,69 @@ public class GetPublishedCourseHandlerTests
         Assert.Equal("Draft", result.Value.Status);
     }
 
+    [Fact]
+    public async Task Handle_WhenDraftAndViewerIsOwner_ReturnsReturnedReason()
+    {
+        var instructorId = Guid.NewGuid();
+        var course = ReturnedCourse(instructorId);
+
+        _repository
+            .GetAsync(course.Id, Arg.Any<CancellationToken>())
+            .Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new GetPublishedCourseQuery(course.Id, instructorId, false),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Needs work", result.Value.ReturnedReason);
+    }
+
+    [Fact]
+    public async Task Handle_WhenViewerIsNotOwner_DoesNotReturnReturnedReason()
+    {
+        var course = ReturnedCourse(Guid.NewGuid());
+
+        _repository
+            .GetAsync(course.Id, Arg.Any<CancellationToken>())
+            .Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new GetPublishedCourseQuery(course.Id, Guid.NewGuid(), true),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value.ReturnedReason);
+    }
+
+    [Fact]
+    public async Task Handle_WhenDraftAndViewerIsAnotherInstructor_ReturnsCourseNotFound()
+    {
+        var course = ReturnedCourse(Guid.NewGuid());
+
+        _repository
+            .GetAsync(course.Id, Arg.Any<CancellationToken>())
+            .Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new GetPublishedCourseQuery(course.Id, Guid.NewGuid(), false),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.CourseNotFound, result.Error);
+    }
+
     private GetPublishedCourseHandler CreateHandler() => new(_repository);
 
     private static Course PublishedCourse() =>
         CourseTestData.CreatePublished(Guid.NewGuid());
+
+    private static Course ReturnedCourse(Guid instructorId)
+    {
+        var course = CourseTestData.CreateInReview(instructorId);
+
+        Assert.True(course.Return("Needs work").IsSuccess);
+
+        return course;
+    }
 }

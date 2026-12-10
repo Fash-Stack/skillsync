@@ -22,6 +22,7 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
     // minute), so each test class run shares one instructor and one admin client.
     private static HttpClient? _sharedInstructor;
     private static HttpClient? _sharedAdmin;
+    private static HttpClient? _sharedOtherInstructor;
 
     private async Task<HttpClient> GetSharedInstructorAsync()
     {
@@ -41,6 +42,16 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
         }
 
         return _sharedAdmin;
+    }
+
+    private async Task<HttpClient> GetSharedOtherInstructorAsync()
+    {
+        if (_sharedOtherInstructor is null)
+        {
+            _sharedOtherInstructor = await CreateUserClientAsync(Roles.Instructor);
+        }
+
+        return _sharedOtherInstructor;
     }
 
     [Fact]
@@ -147,6 +158,62 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Owner_sees_return_reason_and_it_clears_on_resubmit()
+    {
+        const string reason = "The last section needs more lessons";
+
+        var instructor = await GetSharedInstructorAsync();
+        var admin = await GetSharedAdminAsync();
+        var otherInstructor = await GetSharedOtherInstructorAsync();
+        var courseId = await CreateSubmitableCourseAsync(instructor);
+
+        var submit = await instructor.PostAsync($"/courses/{courseId}/submit", null);
+        Assert.Equal(HttpStatusCode.NoContent, submit.StatusCode);
+
+        var @return = await admin.PostAsJsonAsync(
+            $"/courses/{courseId}/return",
+            new ReturnCourseRequest(reason));
+        Assert.Equal(HttpStatusCode.NoContent, @return.StatusCode);
+
+        var ownerDetail = await instructor.GetFromJsonAsync<CourseDetail>(
+            $"/courses/{courseId}");
+        Assert.NotNull(ownerDetail);
+        Assert.Equal(reason, ownerDetail!.ReturnedReason);
+
+        var ownerList = await instructor.GetFromJsonAsync<CourseListResponse>(
+            "/courses/mine?page=1&pageSize=20");
+        Assert.NotNull(ownerList);
+        var ownerItem = Assert.Single(
+            ownerList!.Items,
+            item => item.Id == courseId);
+        Assert.Equal(reason, ownerItem.ReturnedReason);
+
+        var anonymous = factory.CreateClient();
+        var publicDetail = await anonymous.GetAsync($"/courses/{courseId}");
+        Assert.Equal(HttpStatusCode.NotFound, publicDetail.StatusCode);
+
+        var otherDetail = await otherInstructor.GetAsync($"/courses/{courseId}");
+        Assert.Equal(HttpStatusCode.NotFound, otherDetail.StatusCode);
+
+        var resubmit = await instructor.PostAsync($"/courses/{courseId}/submit", null);
+        Assert.Equal(HttpStatusCode.NoContent, resubmit.StatusCode);
+
+        var afterResubmit = await instructor.GetFromJsonAsync<CourseDetail>(
+            $"/courses/{courseId}");
+        Assert.NotNull(afterResubmit);
+        Assert.Null(afterResubmit!.ReturnedReason);
+
+        var approve = await admin.PostAsync($"/courses/{courseId}/approve", null);
+        Assert.Equal(HttpStatusCode.NoContent, approve.StatusCode);
+
+        var published = await anonymous.GetFromJsonAsync<CourseDetail>(
+            $"/courses/{courseId}");
+        Assert.NotNull(published);
+        Assert.Equal("Published", published!.Status);
+        Assert.Null(published.ReturnedReason);
+    }
+
+    [Fact]
     public async Task Another_instructor_cannot_update_or_submit_someone_elses_course()
     {
         var owner = await CreateInstructorClientAsync();
@@ -200,7 +267,7 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var register = await client.PostAsJsonAsync(
             "/auth/register",
-            new RegisterRequest(email, Password));
+            new RegisterRequest(email, Password, "Test Instructor"));
         Assert.Equal(HttpStatusCode.OK, register.StatusCode);
 
         using (var scope = factory.Services.CreateScope())
@@ -297,7 +364,10 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(expected, count);
     }
 
-    private sealed record RegisterRequest(string Email, string Password);
+    private sealed record RegisterRequest(
+        string Email,
+        string Password,
+        string DisplayName);
 
     private sealed record LoginRequest(string Email, string Password);
 
@@ -340,7 +410,15 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
         int PageSize,
         int TotalCount);
 
-    private sealed record CourseListItem(Guid Id, string Title, string Status);
+    private sealed record CourseListItem(
+        Guid Id,
+        string Title,
+        string Status,
+        string? ReturnedReason);
 
-    private sealed record CourseDetail(Guid Id, string Title, string Status);
+    private sealed record CourseDetail(
+        Guid Id,
+        string Title,
+        string Status,
+        string? ReturnedReason);
 }

@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 
 using SkillSync.Api.IntegrationTests.Fixtures;
+using SkillSync.SharedKernel.Security;
 
 namespace SkillSync.Api.IntegrationTests.Identity;
 
@@ -17,7 +19,7 @@ public class AuthFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var registerResponse = await client.PostAsJsonAsync(
             "/auth/register",
-            new RegisterRequest(email, Password));
+            new RegisterRequest(email, Password, "Test Student"));
 
         Assert.Equal(HttpStatusCode.OK, registerResponse.StatusCode);
 
@@ -67,7 +69,7 @@ public class AuthFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var registerResponse = await client.PostAsJsonAsync(
             "/auth/register",
-            new RegisterRequest(email, Password));
+            new RegisterRequest(email, Password, "Test Student"));
 
         Assert.Equal(HttpStatusCode.OK, registerResponse.StatusCode);
 
@@ -88,6 +90,54 @@ public class AuthFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, refreshResponse.StatusCode);
     }
 
+    [Fact]
+    public async Task New_user_token_contains_student_and_ignores_requested_role()
+    {
+        var client = factory.CreateClient();
+        var email = $"student-{Guid.NewGuid():N}@example.com";
+
+        var registerResponse = await client.PostAsJsonAsync(
+            "/auth/register",
+            new
+            {
+                Email = email,
+                Password,
+                DisplayName = "Sam Student",
+                Role = Roles.Admin
+            });
+
+        Assert.Equal(HttpStatusCode.OK, registerResponse.StatusCode);
+
+        await factory.ConfirmUserAsync(email);
+
+        var login = await LoginAsync(client, email);
+        var roles = ReadRoles(login.AccessToken);
+
+        Assert.Contains(Roles.Student, roles);
+        Assert.DoesNotContain(Roles.Admin, roles);
+        Assert.DoesNotContain(Roles.Instructor, roles);
+    }
+
+    private static string[] ReadRoles(string accessToken)
+    {
+        var payload = accessToken.Split('.')[1]
+            .Replace('-', '+')
+            .Replace('_', '/');
+
+        payload = payload.PadRight(
+            payload.Length + ((4 - (payload.Length % 4)) % 4),
+            '=');
+
+        using var document = JsonDocument.Parse(Convert.FromBase64String(payload));
+
+        if (!document.RootElement.TryGetProperty("role", out var roleElement))
+            return [];
+
+        return roleElement.ValueKind == JsonValueKind.Array
+            ? roleElement.EnumerateArray().Select(role => role.GetString()!).ToArray()
+            : [roleElement.GetString()!];
+    }
+
     private static async Task<TokensResponse> LoginAsync(
         HttpClient client,
         string email)
@@ -105,7 +155,10 @@ public class AuthFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
         return tokens!;
     }
 
-    private sealed record RegisterRequest(string Email, string Password);
+    private sealed record RegisterRequest(
+        string Email,
+        string Password,
+        string DisplayName);
 
     private sealed record LoginRequest(string Email, string Password);
 

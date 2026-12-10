@@ -12,4 +12,5 @@ internal sealed record CourseDetailResponse(
     string Status,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? PublishedAtUtc,
-    IReadOnlyCollection<CourseSectionResponse> Sections);
+    IReadOnlyCollection<CourseSectionResponse> Sections,
+    string? ReturnedReason);

@@ -21,12 +21,14 @@ internal sealed class IdentityUserSeeder(
         await SeedUserAsync(
             configuration["Seed:Admin:Email"] ?? "admin@skillsync.local",
             configuration["Seed:Admin:Password"] ?? DefaultPassword,
+            "SkillSync Admin",
             Roles.Admin,
             cancellationToken);
 
         await SeedUserAsync(
             configuration["Seed:Instructor:Email"] ?? "instructor@skillsync.local",
             configuration["Seed:Instructor:Password"] ?? DefaultPassword,
+            "SkillSync Instructor",
             Roles.Instructor,
             cancellationToken);
     }
@@ -34,6 +36,7 @@ internal sealed class IdentityUserSeeder(
     private async Task SeedUserAsync(
         string email,
         string password,
+        string displayName,
         string role,
         CancellationToken cancellationToken)
     {
@@ -47,6 +50,7 @@ internal sealed class IdentityUserSeeder(
             {
                 UserName = email,
                 Email = email,
+                DisplayName = displayName,
                 EmailConfirmed = true,
                 LockoutEnabled = true
             };

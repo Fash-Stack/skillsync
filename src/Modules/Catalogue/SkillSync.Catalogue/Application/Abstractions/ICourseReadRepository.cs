@@ -1,3 +1,4 @@
+using SkillSync.Catalogue.Application.Browse.ListMyCourses;
 using SkillSync.Catalogue.Application.Browse.ListPublishedCourses;
 
 using SkillSync.SharedKernel.Results;
@@ -11,7 +12,7 @@ internal interface ICourseReadRepository
         int pageSize,
         CancellationToken cancellationToken);
 
-    Task<PagedResult<CourseListItemResponse>> ListByOwnerAsync(
+    Task<PagedResult<MyCourseListItemResponse>> ListByOwnerAsync(
         Guid ownerId,
         int page,
         int pageSize,

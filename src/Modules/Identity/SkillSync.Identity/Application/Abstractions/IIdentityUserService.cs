@@ -8,7 +8,12 @@ internal interface IIdentityUserService
     Task<Result<Guid>> CreateUserAsync(
         string email,
         string password,
+        string displayName,
         string role,
+        CancellationToken cancellationToken);
+
+    Task<Result<UserProfile>> GetProfileAsync(
+        Guid userId,
         CancellationToken cancellationToken);
 
     Task<Result<Guid>> FindUserByEmailAsync(

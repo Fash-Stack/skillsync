@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 using SkillSync.Catalogue.Application.Browse.ListMyCourses;
-using SkillSync.Catalogue.Application.Browse.ListPublishedCourses;
 using SkillSync.Catalogue.Domain;
 
 using SkillSync.SharedKernel.Messaging;
@@ -29,9 +28,9 @@ internal static class ListMyCoursesEndpoint
         return group;
     }
 
-    private static Task<Result<PagedResult<CourseListItemResponse>>> ListAsync(
+    private static Task<Result<PagedResult<MyCourseListItemResponse>>> ListAsync(
         ClaimsPrincipal user,
-        IQueryHandler<ListMyCoursesQuery, PagedResult<CourseListItemResponse>> handler,
+        IQueryHandler<ListMyCoursesQuery, PagedResult<MyCourseListItemResponse>> handler,
         CancellationToken cancellationToken,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
@@ -39,7 +38,7 @@ internal static class ListMyCoursesEndpoint
         var instructorId = user.GetUserId();
 
         if (instructorId is null)
-            return Task.FromResult(Result.Failure<PagedResult<CourseListItemResponse>>(
+            return Task.FromResult(Result.Failure<PagedResult<MyCourseListItemResponse>>(
                 CatalogueErrors.MissingSubject));
 
         return handler.Handle(

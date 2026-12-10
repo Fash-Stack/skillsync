@@ -12,9 +12,17 @@ internal static class IdentityErrors
         "Identity.InvalidEmail",
         "A valid email address is required.");
 
+    public static readonly DomainError InvalidDisplayName = DomainError.Validation(
+        "Identity.InvalidDisplayName",
+        "A display name of 1 to 100 characters is required and must not contain HTML.");
+
     public static readonly DomainError WeakPassword = DomainError.Validation(
         "Identity.WeakPassword",
         "Password must contain at least 8 characters, including uppercase and lowercase letters, a digit, and a special character.");
+
+    public static readonly DomainError MissingSubject = DomainError.Unauthorized(
+        "Identity.MissingSubject",
+        "The request has no valid user identity.");
 
     public static readonly DomainError UserNotFound = DomainError.NotFound(
         "Identity.UserNotFound",

@@ -15,6 +15,7 @@ internal static class IdentityEndpoints
 
         authGroup.MapRegisterEndpoint(resultFilter);
         authGroup.MapLoginEndpoint(resultFilter);
+        authGroup.MapMeEndpoint(resultFilter);
         authGroup.MapRefreshTokenEndpoint(resultFilter);
         authGroup.MapLogoutEndpoint(resultFilter);
         authGroup.MapConfirmEmailEndpoint(resultFilter);

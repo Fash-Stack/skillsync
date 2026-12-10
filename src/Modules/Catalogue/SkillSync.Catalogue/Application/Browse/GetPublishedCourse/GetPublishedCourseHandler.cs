@@ -22,7 +22,10 @@ internal sealed class GetPublishedCourseHandler(
         if (course.Status != CourseStatus.Published && !CanViewUnpublished(course, query))
             return Result.Failure<CourseDetailResponse>(CatalogueErrors.CourseNotFound);
 
-        return Result.Success(Map(course));
+        var includeReturnedReason =
+            query.ViewerId is { } viewerId && course.IsOwnedBy(viewerId);
+
+        return Result.Success(Map(course, includeReturnedReason));
     }
 
     private static bool CanViewUnpublished(Course course, GetPublishedCourseQuery query)
@@ -33,7 +36,9 @@ internal sealed class GetPublishedCourseHandler(
         return query.ViewerId is { } viewerId && course.IsOwnedBy(viewerId);
     }
 
-    private static CourseDetailResponse Map(Course course) =>
+    private static CourseDetailResponse Map(
+        Course course,
+        bool includeReturnedReason) =>
         new(
             course.Id,
             course.InstructorId,
@@ -63,5 +68,6 @@ internal sealed class GetPublishedCourseHandler(
                             lesson.FreePreview,
                             lesson.Position))
                         .ToList()))
-                .ToList());
+                .ToList(),
+            includeReturnedReason ? course.ReturnedReason : null);
 }

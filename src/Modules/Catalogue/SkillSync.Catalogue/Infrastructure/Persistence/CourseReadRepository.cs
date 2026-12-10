@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
 using SkillSync.Catalogue.Application.Abstractions;
+using SkillSync.Catalogue.Application.Browse.ListMyCourses;
 using SkillSync.Catalogue.Application.Browse.ListPublishedCourses;
 using SkillSync.Catalogue.Domain;
 
@@ -47,7 +48,7 @@ internal sealed class CourseReadRepository(CatalogueDbContext dbContext)
             totalCount);
     }
 
-    public async Task<PagedResult<CourseListItemResponse>> ListByOwnerAsync(
+    public async Task<PagedResult<MyCourseListItemResponse>> ListByOwnerAsync(
         Guid ownerId,
         int page,
         int pageSize,
@@ -64,7 +65,7 @@ internal sealed class CourseReadRepository(CatalogueDbContext dbContext)
             .ThenBy(course => course.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(course => new CourseListItemResponse(
+            .Select(course => new MyCourseListItemResponse(
                 course.Id,
                 course.InstructorId,
                 course.Title,
@@ -74,10 +75,11 @@ internal sealed class CourseReadRepository(CatalogueDbContext dbContext)
                 course.Price,
                 course.Currency,
                 course.Status.ToString(),
-                course.PublishedAtUtc))
+                course.PublishedAtUtc,
+                course.ReturnedReason))
             .ToListAsync(cancellationToken);
 
-        return new PagedResult<CourseListItemResponse>(
+        return new PagedResult<MyCourseListItemResponse>(
             items,
             page,
             pageSize,

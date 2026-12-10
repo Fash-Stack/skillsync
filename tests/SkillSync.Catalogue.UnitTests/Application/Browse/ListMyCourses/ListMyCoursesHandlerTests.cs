@@ -2,7 +2,6 @@ using NSubstitute;
 
 using SkillSync.Catalogue.Application.Abstractions;
 using SkillSync.Catalogue.Application.Browse.ListMyCourses;
-using SkillSync.Catalogue.Application.Browse.ListPublishedCourses;
 
 using SkillSync.SharedKernel.Results;
 
@@ -17,7 +16,7 @@ public class ListMyCoursesHandlerTests
     {
         _readRepository
             .ListByOwnerAsync(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(new PagedResult<CourseListItemResponse>([], 1, 20, 0));
+            .Returns(new PagedResult<MyCourseListItemResponse>([], 1, 20, 0));
 
         var ownerId = Guid.NewGuid();
 
@@ -35,7 +34,7 @@ public class ListMyCoursesHandlerTests
     [Fact]
     public async Task Handle_WhenValid_ReturnsPagedResult()
     {
-        var paged = new PagedResult<CourseListItemResponse>([], 2, 10, 0);
+        var paged = new PagedResult<MyCourseListItemResponse>([], 2, 10, 0);
 
         _readRepository
             .ListByOwnerAsync(Arg.Any<Guid>(), 2, 10, Arg.Any<CancellationToken>())

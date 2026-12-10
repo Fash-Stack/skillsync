@@ -21,10 +21,14 @@ internal sealed class IdentityUserService(
     public async Task<Result<Guid>> CreateUserAsync(
         string email,
         string password,
+        string displayName,
         string role,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (!DisplayNamePolicy.IsValid(displayName))
+            return Result.Failure<Guid>(IdentityErrors.InvalidDisplayName);
 
         await using var transaction =
             await dbContext.Database.BeginTransactionAsync(cancellationToken);
@@ -33,6 +37,7 @@ internal sealed class IdentityUserService(
         {
             UserName = email,
             Email = email,
+            DisplayName = DisplayNamePolicy.Normalize(displayName),
             LockoutEnabled = true
         };
 
@@ -67,6 +72,25 @@ internal sealed class IdentityUserService(
         await transaction.CommitAsync(cancellationToken);
 
         return Result.Success(user.Id);
+    }
+
+    public async Task<Result<UserProfile>> GetProfileAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var user = await userManager.FindByIdAsync(userId.ToString());
+
+        if (user is null)
+            return Result.Failure<UserProfile>(IdentityErrors.UserNotFound);
+
+        var roles = await userManager.GetRolesAsync(user);
+
+        return Result.Success(new UserProfile(
+            user.Id,
+            user.DisplayName,
+            roles.ToArray()));
     }
 
     public async Task<Result<Guid>> FindUserByEmailAsync(

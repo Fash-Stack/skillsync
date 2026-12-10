@@ -17,6 +17,11 @@ internal sealed class RegisterValidator : ICommandValidator<RegisterCommand>
             return Result.Failure(IdentityErrors.InvalidEmail);
         }
 
+        if (!DisplayNamePolicy.IsValid(command.DisplayName))
+        {
+            return Result.Failure(IdentityErrors.InvalidDisplayName);
+        }
+
         if (!PasswordPolicy.IsValid(command.Password))
         {
             return Result.Failure(IdentityErrors.WeakPassword);
