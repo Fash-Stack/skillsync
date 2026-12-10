@@ -7,5 +7,6 @@ public enum ErrorType
     Unauthorized = 2,
     NotFound = 3,
     Conflict = 4,
-    Problem = 5
+    Problem = 5,
+    Forbidden = 6
 }
