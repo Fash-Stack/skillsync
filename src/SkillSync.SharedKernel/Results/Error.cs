@@ -26,6 +26,9 @@ public record DomainError
 
     public static DomainError Unauthorized(string code, string description) => new(code, description, ErrorType.Unauthorized);
 
+    public static DomainError Forbidden(string code, string description) => new(code, description, ErrorType.Forbidden);
+
     public static DomainError Conflict(string code, string description) => new(code, description, ErrorType.Conflict);
     public static DomainError Problem(string code, string description) => new(code, description, ErrorType.Problem);
+    public static DomainError Validation(string code, string description) => new(code, description, ErrorType.Validation);
 }
