@@ -9,6 +9,11 @@ internal sealed class InstalmentPlan
     private readonly List<Instalment> _instalments = [];
     private readonly List<IDomainEvent> _domainEvents = [];
 
+    private InstalmentPlan()
+    {
+        TotalPrice = null!;
+    }
+
     private InstalmentPlan(
         Guid studentId,
         Guid courseId,

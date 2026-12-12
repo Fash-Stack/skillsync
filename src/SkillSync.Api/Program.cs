@@ -9,6 +9,7 @@ using SkillSync.Api.Http;
 using SkillSync.Api.Messaging;
 using SkillSync.Catalogue;
 using SkillSync.Identity;
+using SkillSync.Payments;
 using SkillSync.Worker;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -120,6 +121,7 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddIdentityModule(builder.Configuration, builder.Environment);
 builder.Services.AddCatalogueModule(builder.Configuration, builder.Environment);
+builder.Services.AddPaymentsModule(builder.Configuration);
 builder.Services.AddSkillSyncWorker(builder.Configuration);
 builder.Services.AddCommandDecorators();
 
@@ -130,6 +132,7 @@ app.MapCatalogueEndpoints(new ResultEndpointFilter());
 
 await IdentityModule.InitializeAsync(app.Services);
 await CatalogueModule.InitializeAsync(app.Services);
+await PaymentsModule.InitializeAsync(app.Services);
 
 if (app.Environment.IsDevelopment())
 {

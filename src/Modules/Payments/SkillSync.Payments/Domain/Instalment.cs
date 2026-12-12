@@ -2,6 +2,11 @@ namespace SkillSync.Payments.Domain;
 
 internal sealed class Instalment
 {
+    private Instalment()
+    {
+        Amount = null!;
+    }
+
     private Instalment(int number, DateOnly dueDate, Money amount)
     {
         Number = number;
@@ -21,6 +26,8 @@ internal sealed class Instalment
     public DateTimeOffset? PaidOn { get; private set; }
 
     public string? ProviderReference { get; private set; }
+
+    public uint Version { get; private set; }
 
     internal static Instalment Create(int number, DateOnly dueDate, Money amount)
     {

@@ -10,6 +10,7 @@ using SkillSync.Catalogue.Infrastructure.Persistence;
 using SkillSync.Identity.Infrastructure.Email;
 using SkillSync.Identity.Infrastructure.Identity;
 using SkillSync.Identity.Infrastructure.Persistence;
+using SkillSync.Payments.Infrastructure.Persistence;
 using SkillSync.SharedKernel.Messaging;
 
 using Testcontainers.PostgreSql;
@@ -32,6 +33,8 @@ public sealed class ApiFactory : IAsyncLifetime
 
     public IServiceProvider Services => _factory.Services;
 
+    public string ConnectionString => _database.GetConnectionString();
+
     internal FakeEmailStore Emails => Services.GetRequiredService<FakeEmailStore>();
 
     public async Task InitializeAsync()
@@ -50,6 +53,14 @@ public sealed class ApiFactory : IAsyncLifetime
 
         await using (var dbContext = new CatalogueDbContext(
             new DbContextOptionsBuilder<CatalogueDbContext>()
+                .UseNpgsql(connectionString)
+                .Options))
+        {
+            await dbContext.Database.MigrateAsync();
+        }
+
+        await using (var dbContext = new PaymentsDbContext(
+            new DbContextOptionsBuilder<PaymentsDbContext>()
                 .UseNpgsql(connectionString)
                 .Options))
         {
