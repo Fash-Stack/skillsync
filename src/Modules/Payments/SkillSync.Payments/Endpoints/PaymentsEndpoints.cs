@@ -17,6 +17,8 @@ internal static class PaymentsEndpoints
         paymentsGroup.MapGetMyInstalmentsEndpoint(resultFilter);
         paymentsGroup.MapPayInstalmentEndpoint(resultFilter);
 
+        endpoints.MapPaystackWebhookEndpoint();
+
         return paymentsGroup;
     }
 }

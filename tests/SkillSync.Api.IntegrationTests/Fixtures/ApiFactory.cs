@@ -80,6 +80,12 @@ public sealed class ApiFactory : IAsyncLifetime
         SetEnvironmentVariable("Email__WebAppBaseUrl", WebAppBaseUrl);
         SetEnvironmentVariable("Outbox__RunInBackground", "false");
         SetEnvironmentVariable("Payments__Provider", "Fake");
+        SetEnvironmentVariable(
+            "Payments__Paystack__WebhookSigningSecret",
+            "whsec_test_integration_secret");
+        SetEnvironmentVariable(
+            "Payments__Paystack__SecretKey",
+            "sk_test_integration_secret");
 
         _factory = CreateFactory();
     }

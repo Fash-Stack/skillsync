@@ -14,16 +14,14 @@ internal sealed class RecordPaymentValidator : ICommandValidator<RecordPaymentCo
             return Result.Failure(PaymentsApplicationErrors.InvalidPlanId);
         }
 
+        if (command.InstalmentNumber < 1)
+        {
+            return Result.Failure(PaymentsApplicationErrors.InvalidInstalmentNumber);
+        }
+
         if (command.Amount <= 0)
         {
             return Result.Failure(PaymentsApplicationErrors.InvalidAmount);
-        }
-
-        if (string.IsNullOrWhiteSpace(command.Currency) ||
-            command.Currency.Length != 3 ||
-            !command.Currency.All(char.IsLetter))
-        {
-            return Result.Failure(PaymentsApplicationErrors.InvalidCurrency);
         }
 
         if (string.IsNullOrWhiteSpace(command.ProviderReference))

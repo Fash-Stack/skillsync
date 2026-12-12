@@ -27,4 +27,16 @@ internal static class PaymentsErrors
     public static readonly DomainError DuplicateReference = DomainError.Conflict(
         "Payments.DuplicateReference",
         "This provider reference has already been used in this plan.");
+
+    public static readonly DomainError InstalmentAlreadyPaid = DomainError.Conflict(
+        "Payments.InstalmentAlreadyPaid",
+        "This instalment has already been paid.");
+
+    public static readonly DomainError InstalmentNotFound = DomainError.NotFound(
+        "Payments.InstalmentNotFound",
+        "The instalment could not be found in this plan.");
+
+    public static readonly DomainError PaymentOutOfOrder = DomainError.Conflict(
+        "Payments.PaymentOutOfOrder",
+        "Only the next unpaid instalment can be paid.");
 }

@@ -120,12 +120,20 @@ internal sealed class InstalmentPlan
     }
 
     public Result RecordPayment(
+        int instalmentNumber,
         Money amount,
         DateTimeOffset paidOnUtc,
         string providerReference)
     {
         ArgumentNullException.ThrowIfNull(amount);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerReference);
+
+        if (instalmentNumber < 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(instalmentNumber),
+                "The instalment number must be at least one.");
+        }
 
         var referenceAlreadyUsed = _instalments.Any(instalment =>
             instalment.Status == InstalmentStatus.Paid &&
@@ -139,6 +147,24 @@ internal sealed class InstalmentPlan
             return Result.Failure(PaymentsErrors.DuplicateReference);
         }
 
+        if (Status == InstalmentPlanStatus.Completed)
+        {
+            return Result.Failure(PaymentsErrors.PlanCompleted);
+        }
+
+        var target = _instalments
+            .FirstOrDefault(instalment => instalment.Number == instalmentNumber);
+
+        if (target is null)
+        {
+            return Result.Failure(PaymentsErrors.InstalmentNotFound);
+        }
+
+        if (target.Status == InstalmentStatus.Paid)
+        {
+            return Result.Failure(PaymentsErrors.InstalmentAlreadyPaid);
+        }
+
         var nextUnpaid = _instalments
             .Where(instalment => instalment.Status != InstalmentStatus.Paid)
             .OrderBy(instalment => instalment.Number)
@@ -149,24 +175,29 @@ internal sealed class InstalmentPlan
             return Result.Failure(PaymentsErrors.PlanCompleted);
         }
 
+        if (nextUnpaid.Number != target.Number)
+        {
+            return Result.Failure(PaymentsErrors.PaymentOutOfOrder);
+        }
+
         if (!TotalPrice.IsSameCurrencyAs(amount))
         {
             return Result.Failure(PaymentsErrors.CurrencyMismatch);
         }
 
-        if (amount.Amount != nextUnpaid.Amount.Amount)
+        if (amount.Amount != target.Amount.Amount)
         {
             return Result.Failure(PaymentsErrors.PaymentAmountMismatch);
         }
 
-        nextUnpaid.MarkPaid(paidOnUtc, providerReference);
+        target.MarkPaid(paidOnUtc, providerReference);
 
         _domainEvents.Add(new PaymentSucceededDomainEvent(
             Guid.NewGuid(),
             Id,
             StudentId,
             CourseId,
-            nextUnpaid.Number,
+            target.Number,
             amount.Amount,
             amount.Currency,
             providerReference,

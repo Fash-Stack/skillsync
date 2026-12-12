@@ -1,9 +1,11 @@
+using Microsoft.Extensions.Options;
+
 using SkillSync.Payments.Application.Abstractions;
 using SkillSync.SharedKernel.Results;
 
 namespace SkillSync.Payments.Infrastructure.Paystack;
 
-internal sealed class FakePaymentGateway : IPaymentGateway
+internal sealed class FakePaymentGateway(IOptions<PaystackOptions> options) : IPaymentGateway
 {
     public Task<Result<PaymentLink>> CreatePaymentLinkAsync(
         PaymentLinkRequest request,
@@ -17,7 +19,16 @@ internal sealed class FakePaymentGateway : IPaymentGateway
                 request.Reference)));
     }
 
-    public bool VerifyWebhookSignature(string payload, string signature) =>
-        throw new NotSupportedException(
-            "Webhook signature verification is provisional and will be implemented in chunk 5.");
+    public bool VerifyWebhookSignature(
+        byte[] rawBody,
+        string? paystackSignature,
+        string? legacySignature,
+        DateTimeOffset nowUtc) =>
+        PaystackSignatureVerifier.Verify(
+            rawBody,
+            paystackSignature,
+            legacySignature,
+            options.Value.WebhookSigningSecret,
+            options.Value.SecretKey,
+            nowUtc);
 }

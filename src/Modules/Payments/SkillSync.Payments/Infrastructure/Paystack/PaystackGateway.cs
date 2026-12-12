@@ -131,9 +131,18 @@ internal sealed class PaystackGateway(
         }
     }
 
-    public bool VerifyWebhookSignature(string payload, string signature) =>
-        throw new NotSupportedException(
-            "Webhook signature verification is provisional and will be implemented in chunk 5.");
+    public bool VerifyWebhookSignature(
+        byte[] rawBody,
+        string? paystackSignature,
+        string? legacySignature,
+        DateTimeOffset nowUtc) =>
+        PaystackSignatureVerifier.Verify(
+            rawBody,
+            paystackSignature,
+            legacySignature,
+            options.Value.WebhookSigningSecret,
+            options.Value.SecretKey,
+            nowUtc);
 
     private static bool TryToKobo(Money amount, out long kobo)
     {

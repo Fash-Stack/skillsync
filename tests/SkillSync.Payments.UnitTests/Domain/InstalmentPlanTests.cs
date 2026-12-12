@@ -60,7 +60,7 @@ public class InstalmentPlanTests
         var plan = CreatePlan();
         var first = plan.Instalments.First();
 
-        var result = plan.RecordPayment(first.Amount, Now, "ref-1");
+        var result = plan.RecordPayment(first.Number, first.Amount, Now, "ref-1");
 
         Assert.True(result.IsSuccess);
 
@@ -78,7 +78,7 @@ public class InstalmentPlanTests
     {
         var plan = CreatePlan();
 
-        var result = plan.RecordPayment(Money.Create(1m, "NGN"), Now, "ref-1");
+        var result = plan.RecordPayment(1, Money.Create(1m, "NGN"), Now, "ref-1");
 
         Assert.True(result.IsFailure);
         Assert.Equal(PaymentsErrors.PaymentAmountMismatch, result.Error);
@@ -93,7 +93,7 @@ public class InstalmentPlanTests
     {
         var plan = CreatePlan();
 
-        var result = plan.RecordPayment(Money.Create(33.33m, "USD"), Now, "ref-1");
+        var result = plan.RecordPayment(1, Money.Create(33.33m, "USD"), Now, "ref-1");
 
         Assert.True(result.IsFailure);
         Assert.Equal(PaymentsErrors.CurrencyMismatch, result.Error);
@@ -107,6 +107,7 @@ public class InstalmentPlanTests
         foreach (var instalment in plan.Instalments)
         {
             var result = plan.RecordPayment(
+                instalment.Number,
                 instalment.Amount,
                 Now,
                 $"ref-{instalment.Number}");
@@ -116,7 +117,7 @@ public class InstalmentPlanTests
 
         Assert.Equal(InstalmentPlanStatus.Completed, plan.Status);
 
-        var lateResult = plan.RecordPayment(Money.Create(5m, "NGN"), Now, "ref-late");
+        var lateResult = plan.RecordPayment(1, Money.Create(5m, "NGN"), Now, "ref-late");
 
         Assert.True(lateResult.IsFailure);
         Assert.Equal(PaymentsErrors.PlanCompleted, lateResult.Error);
@@ -128,13 +129,14 @@ public class InstalmentPlanTests
         var plan = CreatePlan(10m, 2);
 
         Assert.True(plan.RecordPayment(
+            1,
             plan.Instalments.First().Amount,
             Now,
             "ref-1").IsSuccess);
 
         var second = plan.Instalments.Skip(1).First();
 
-        var result = plan.RecordPayment(second.Amount, Now, "ref-1");
+        var result = plan.RecordPayment(second.Number, second.Amount, Now, "ref-1");
 
         Assert.True(result.IsFailure);
         Assert.Equal(PaymentsErrors.DuplicateReference, result.Error);
@@ -149,6 +151,7 @@ public class InstalmentPlanTests
         foreach (var instalment in plan.Instalments)
         {
             Assert.True(plan.RecordPayment(
+                instalment.Number,
                 instalment.Amount,
                 Now,
                 $"ref-{instalment.Number}").IsSuccess);
@@ -158,7 +161,7 @@ public class InstalmentPlanTests
 
         var last = plan.Instalments.Last();
 
-        var result = plan.RecordPayment(last.Amount, Now, "ref-2");
+        var result = plan.RecordPayment(last.Number, last.Amount, Now, "ref-2");
 
         Assert.True(result.IsFailure);
         Assert.Equal(PaymentsErrors.DuplicateReference, result.Error);
@@ -187,7 +190,7 @@ public class InstalmentPlanTests
 
         Assert.Equal(InstalmentStatus.Overdue, overdue.Status);
 
-        var result = plan.RecordPayment(overdue.Amount, Now, "ref-1");
+        var result = plan.RecordPayment(overdue.Number, overdue.Amount, Now, "ref-1");
 
         Assert.True(result.IsSuccess);
         Assert.Equal(InstalmentStatus.Paid, overdue.Status);
@@ -209,6 +212,7 @@ public class InstalmentPlanTests
         foreach (var instalment in plan.Instalments)
         {
             Assert.True(plan.RecordPayment(
+                instalment.Number,
                 instalment.Amount,
                 Now,
                 $"ref-{instalment.Number}").IsSuccess);
@@ -238,6 +242,60 @@ public class InstalmentPlanTests
 
         Assert.True(result.IsFailure);
         Assert.Equal(PaymentsErrors.InvalidParts, result.Error);
+    }
+
+    [Fact]
+    public void Payment_for_already_paid_instalment_is_refused()
+    {
+        var plan = CreatePlan(10m, 2);
+
+        Assert.True(plan.RecordPayment(1, plan.Instalments.First().Amount, Now, "ref-1").IsSuccess);
+
+        var result = plan.RecordPayment(1, plan.Instalments.First().Amount, Now, "ref-new");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentsErrors.InstalmentAlreadyPaid, result.Error);
+        Assert.Single(plan.DomainEvents);
+    }
+
+    [Fact]
+    public void Payment_cannot_skip_to_a_later_instalment()
+    {
+        var plan = CreatePlan(10m, 3);
+
+        var second = plan.Instalments.Skip(1).First();
+
+        var result = plan.RecordPayment(second.Number, second.Amount, Now, "ref-2");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentsErrors.PaymentOutOfOrder, result.Error);
+        Assert.All(
+            plan.Instalments,
+            instalment => Assert.Equal(InstalmentStatus.Pending, instalment.Status));
+    }
+
+    [Fact]
+    public void Payment_for_unknown_instalment_number_is_refused()
+    {
+        var plan = CreatePlan(10m, 2);
+
+        var result = plan.RecordPayment(9, Money.Create(5m, "NGN"), Now, "ref-9");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentsErrors.InstalmentNotFound, result.Error);
+    }
+
+    [Fact]
+    public void Duplicate_reference_wins_over_already_paid()
+    {
+        var plan = CreatePlan(10m, 2);
+
+        Assert.True(plan.RecordPayment(1, plan.Instalments.First().Amount, Now, "ref-1").IsSuccess);
+
+        var result = plan.RecordPayment(1, plan.Instalments.First().Amount, Now, "ref-1");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentsErrors.DuplicateReference, result.Error);
     }
 
     [Fact]

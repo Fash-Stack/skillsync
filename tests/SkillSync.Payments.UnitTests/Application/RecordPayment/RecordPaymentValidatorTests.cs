@@ -1,6 +1,5 @@
 using SkillSync.Payments.Application;
 using SkillSync.Payments.Application.RecordPayment;
-using SkillSync.Payments.UnitTests.Application.Fakes;
 
 namespace SkillSync.Payments.UnitTests.Application.RecordPayment;
 
@@ -8,10 +7,12 @@ public class RecordPaymentValidatorTests
 {
     private static RecordPaymentCommand Command(
         Guid? planId = null,
+        int instalmentNumber = 1,
         decimal amount = 10m,
+        decimal chargedAmount = 10m,
         string currency = "NGN",
         string reference = "ref-1") =>
-        new(planId ?? Guid.NewGuid(), amount, currency, reference);
+        new(planId ?? Guid.NewGuid(), instalmentNumber, amount, chargedAmount, currency, reference);
 
     [Fact]
     public void Valid_command_passes()
@@ -34,6 +35,18 @@ public class RecordPaymentValidatorTests
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
+    public void Non_positive_instalment_number_is_rejected(int number)
+    {
+        var result = new RecordPaymentValidator().Validate(
+            Command(instalmentNumber: number));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentsApplicationErrors.InvalidInstalmentNumber, result.Error);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
     public void Non_positive_amount_is_rejected(int amount)
     {
         var result = new RecordPaymentValidator().Validate(
@@ -41,18 +54,6 @@ public class RecordPaymentValidatorTests
 
         Assert.True(result.IsFailure);
         Assert.Equal(PaymentsApplicationErrors.InvalidAmount, result.Error);
-    }
-
-    [Theory]
-    [InlineData("NG")]
-    [InlineData("NGN1")]
-    public void Bad_currency_is_rejected(string currency)
-    {
-        var result = new RecordPaymentValidator().Validate(
-            Command(currency: currency));
-
-        Assert.True(result.IsFailure);
-        Assert.Equal(PaymentsApplicationErrors.InvalidCurrency, result.Error);
     }
 
     [Fact]

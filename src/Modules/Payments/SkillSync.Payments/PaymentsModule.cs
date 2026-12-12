@@ -27,6 +27,7 @@ public static class PaymentsModule
 {
     internal const string StartPlanRateLimitPolicy = "payments-start-plan";
     internal const string PayInstalmentRateLimitPolicy = "payments-pay-instalment";
+    internal const string WebhookRateLimitPolicy = "payments-webhook";
 
     public static IServiceCollection AddPaymentsModule(
         this IServiceCollection services,
@@ -42,6 +43,7 @@ public static class PaymentsModule
                 "Database connection string 'DefaultConnection' is missing.");
 
         services.AddScoped<IInstalmentPlanRepository, InstalmentPlanRepository>();
+        services.AddScoped<IPaymentNeedsReviewRepository, PaymentNeedsReviewRepository>();
         services.AddScoped<IInstalmentReadQueries, InstalmentReadQueries>();
         services.AddScoped<
             ICommandHandler<StartInstalmentPlanCommand, StartInstalmentPlanResponse>,
@@ -85,6 +87,10 @@ public static class PaymentsModule
             options.AddPolicy(
                 PayInstalmentRateLimitPolicy,
                 httpContext => CreateFixedWindowPartition(httpContext, permitLimit: 10));
+
+            options.AddPolicy(
+                WebhookRateLimitPolicy,
+                httpContext => CreateFixedWindowPartition(httpContext, permitLimit: 300));
         });
 
         AddPaymentGateway(services, configuration, environment);
@@ -141,6 +147,9 @@ public static class PaymentsModule
                 throw new InvalidOperationException(
                     "The fake payment gateway cannot be used in production.");
             }
+
+            services.Configure<PaystackOptions>(
+                configuration.GetSection(PaystackOptions.SectionName));
 
             services.AddScoped<IPaymentGateway, FakePaymentGateway>();
 

@@ -101,6 +101,7 @@ public class StartInstalmentPlanHandlerTests
         var existing = CreatePlan(studentId, courseId, parts: 2);
 
         Assert.True(existing.RecordPayment(
+            1,
             existing.Instalments.First().Amount,
             UtcNow,
             "ref-1").IsSuccess);

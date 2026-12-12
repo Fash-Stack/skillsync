@@ -82,6 +82,7 @@ public class PaymentsPersistenceTests(ApiFactory factory) : IClassFixture<ApiFac
         foreach (var instalment in plan.Instalments.OrderBy(item => item.Number))
         {
             Assert.True(plan.RecordPayment(
+                instalment.Number,
                 instalment.Amount,
                 UtcNow,
                 $"ref-{instalment.Number}").IsSuccess);
@@ -107,6 +108,7 @@ public class PaymentsPersistenceTests(ApiFactory factory) : IClassFixture<ApiFac
 
         var first = CreatePlan(Guid.NewGuid(), Guid.NewGuid());
         Assert.True(first.RecordPayment(
+            1,
             first.Instalments.First().Amount,
             UtcNow,
             "shared-reference").IsSuccess);
@@ -116,6 +118,7 @@ public class PaymentsPersistenceTests(ApiFactory factory) : IClassFixture<ApiFac
 
         var second = CreatePlan(Guid.NewGuid(), Guid.NewGuid());
         Assert.True(second.RecordPayment(
+            1,
             second.Instalments.First().Amount,
             UtcNow,
             "shared-reference").IsSuccess);
@@ -150,11 +153,13 @@ public class PaymentsPersistenceTests(ApiFactory factory) : IClassFixture<ApiFac
         Assert.NotNull(secondPlan);
 
         Assert.True(firstPlan!.RecordPayment(
+            1,
             firstPlan.Instalments.First().Amount,
             UtcNow,
             "first-reference").IsSuccess);
 
         Assert.True(secondPlan!.RecordPayment(
+            1,
             secondPlan.Instalments.First().Amount,
             UtcNow,
             "second-reference").IsSuccess);
@@ -177,6 +182,7 @@ public class PaymentsPersistenceTests(ApiFactory factory) : IClassFixture<ApiFac
 
         var plan = CreatePlan(Guid.NewGuid(), Guid.NewGuid());
         Assert.True(plan.RecordPayment(
+            1,
             plan.Instalments.First().Amount,
             paidOn,
             "utc-reference").IsSuccess);
@@ -207,6 +213,7 @@ public class PaymentsPersistenceTests(ApiFactory factory) : IClassFixture<ApiFac
     {
         var plan = CreatePlan(Guid.NewGuid(), Guid.NewGuid());
         Assert.True(plan.RecordPayment(
+            1,
             plan.Instalments.First().Amount,
             UtcNow,
             "outbox-reference").IsSuccess);

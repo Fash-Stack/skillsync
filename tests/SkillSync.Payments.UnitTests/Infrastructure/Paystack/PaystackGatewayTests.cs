@@ -159,12 +159,38 @@ public class PaystackGatewayTests
     }
 
     [Fact]
-    public void Webhook_signature_verification_is_provisional()
+    public void Valid_signing_secret_signature_is_accepted()
     {
-        var gateway = CreateGateway(new StubHandler(SuccessResponse()));
+        var gateway = CreateGateway(
+            new StubHandler(SuccessResponse()),
+            new PaystackOptions
+            {
+                SecretKey = "sk_test_secret",
+                WebhookSigningSecret = "whsec_test_secret"
+            });
 
-        Assert.Throws<NotSupportedException>(
-            () => gateway.VerifyWebhookSignature("{}", "signature"));
+        var rawBody = Encoding.UTF8.GetBytes("{\"event\":\"charge.success\"}");
+        var now = DateTimeOffset.FromUnixTimeSeconds(1_760_270_400);
+        var header = SigningHeader(rawBody, now.ToUnixTimeSeconds(), "whsec_test_secret");
+
+        Assert.True(gateway.VerifyWebhookSignature(rawBody, header, null, now));
+    }
+
+    private static string SigningHeader(byte[] rawBody, long timestamp, string secret)
+    {
+        var prefix = Encoding.UTF8.GetBytes(timestamp + ".");
+
+        var payload = new byte[prefix.Length + rawBody.Length];
+
+        prefix.CopyTo(payload, 0);
+        rawBody.CopyTo(payload, prefix.Length);
+
+        using var hmac = new System.Security.Cryptography.HMACSHA512(
+            Encoding.UTF8.GetBytes(secret));
+
+        var signature = hmac.ComputeHash(payload);
+
+        return $"t={timestamp},v1=whk_test:{Convert.ToHexString(signature).ToLowerInvariant()}";
     }
 
     private static PaystackGateway CreateGateway(

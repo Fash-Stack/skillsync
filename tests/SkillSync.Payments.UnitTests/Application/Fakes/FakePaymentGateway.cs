@@ -24,5 +24,5 @@ internal sealed class FakePaymentGateway : IPaymentGateway
             new PaymentLink("https://pay.example/link", request.Reference)));
     }
 
-    public bool VerifyWebhookSignature(string payload, string signature) => true;
+    public bool VerifyWebhookSignature(byte[] rawBody, string? paystackSignature, string? legacySignature, DateTimeOffset nowUtc) => true;
 }

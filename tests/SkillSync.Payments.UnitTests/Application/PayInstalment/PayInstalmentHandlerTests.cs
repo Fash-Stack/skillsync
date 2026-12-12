@@ -179,7 +179,7 @@ public class PayInstalmentHandlerTests
     {
         var instalment = plan.Instalments.Single(item => item.Number == number);
 
-        var result = plan.RecordPayment(instalment.Amount, UtcNow, reference);
+        var result = plan.RecordPayment(instalment.Number, instalment.Amount, UtcNow, reference);
 
         Assert.True(result.IsSuccess);
     }

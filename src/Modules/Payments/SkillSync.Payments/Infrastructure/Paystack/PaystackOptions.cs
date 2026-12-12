@@ -6,5 +6,7 @@ internal sealed class PaystackOptions
 
     public string SecretKey { get; init; } = string.Empty;
 
+    public string? WebhookSigningSecret { get; init; }
+
     public string? CallbackUrl { get; init; }
 }
