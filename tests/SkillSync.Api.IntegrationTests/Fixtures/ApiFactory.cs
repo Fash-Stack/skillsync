@@ -79,6 +79,7 @@ public sealed class ApiFactory : IAsyncLifetime
         SetEnvironmentVariable("Email__Provider", "Fake");
         SetEnvironmentVariable("Email__WebAppBaseUrl", WebAppBaseUrl);
         SetEnvironmentVariable("Outbox__RunInBackground", "false");
+        SetEnvironmentVariable("Payments__Provider", "Fake");
 
         _factory = CreateFactory();
     }

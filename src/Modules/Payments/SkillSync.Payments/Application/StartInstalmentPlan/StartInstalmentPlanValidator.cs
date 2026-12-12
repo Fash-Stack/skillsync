@@ -16,7 +16,7 @@ internal sealed class StartInstalmentPlanValidator(TimeProvider timeProvider)
             return Result.Failure(PaymentsApplicationErrors.InvalidCourseId);
         }
 
-        if (!IsValidEmail(command.Email))
+        if (!EmailAddress.IsValid(command.Email))
         {
             return Result.Failure(PaymentsApplicationErrors.InvalidEmail);
         }
@@ -35,32 +35,5 @@ internal sealed class StartInstalmentPlanValidator(TimeProvider timeProvider)
         }
 
         return Result.Success();
-    }
-
-    private static bool IsValidEmail(string? email)
-    {
-        if (string.IsNullOrWhiteSpace(email) || email.Length > 254)
-        {
-            return false;
-        }
-
-        if (email.Any(char.IsWhiteSpace))
-        {
-            return false;
-        }
-
-        var atIndex = email.IndexOf('@');
-
-        if (atIndex <= 0 || atIndex != email.LastIndexOf('@') ||
-            atIndex == email.Length - 1)
-        {
-            return false;
-        }
-
-        var domain = email[(atIndex + 1)..];
-
-        return domain.Contains('.') &&
-               !domain.StartsWith('.') &&
-               !domain.EndsWith('.');
     }
 }

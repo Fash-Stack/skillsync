@@ -121,7 +121,7 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddIdentityModule(builder.Configuration, builder.Environment);
 builder.Services.AddCatalogueModule(builder.Configuration, builder.Environment);
-builder.Services.AddPaymentsModule(builder.Configuration);
+builder.Services.AddPaymentsModule(builder.Configuration, builder.Environment);
 builder.Services.AddSkillSyncWorker(builder.Configuration);
 builder.Services.AddCommandDecorators();
 
@@ -129,6 +129,7 @@ var app = builder.Build();
 
 app.MapIdentityEndpoints(new ResultEndpointFilter());
 app.MapCatalogueEndpoints(new ResultEndpointFilter());
+app.MapPaymentsEndpoints(new ResultEndpointFilter());
 
 await IdentityModule.InitializeAsync(app.Services);
 await CatalogueModule.InitializeAsync(app.Services);

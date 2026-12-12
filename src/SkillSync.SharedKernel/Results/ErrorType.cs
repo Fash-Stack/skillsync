@@ -8,5 +8,6 @@ public enum ErrorType
     NotFound = 3,
     Conflict = 4,
     Problem = 5,
-    Forbidden = 6
+    Forbidden = 6,
+    BadGateway = 7
 }

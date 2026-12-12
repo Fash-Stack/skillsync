@@ -48,6 +48,30 @@ internal static class PaymentsApplicationErrors
         "Payments.InvalidReference",
         "A provider reference is required.");
 
+    public static readonly DomainError MissingSubject = DomainError.Unauthorized(
+        "Payments.MissingSubject",
+        "The authenticated user has no subject identifier.");
+
+    public static readonly DomainError UserNotFound = DomainError.Unauthorized(
+        "Payments.UserNotFound",
+        "The authenticated user could not be found.");
+
+    public static readonly DomainError InvalidInstalmentNumber = DomainError.Validation(
+        "Payments.InvalidInstalmentNumber",
+        "A valid instalment number is required.");
+
+    public static readonly DomainError InstalmentNotFound = DomainError.NotFound(
+        "Payments.InstalmentNotFound",
+        "The requested instalment could not be found in this plan.");
+
+    public static readonly DomainError InstalmentNotPayable = DomainError.Conflict(
+        "Payments.InstalmentNotPayable",
+        "Only the next unpaid instalment can be paid.");
+
+    public static readonly DomainError PaymentGatewayFailed = DomainError.BadGateway(
+        "Payments.PaymentGatewayFailed",
+        "The payment provider is unavailable. Please retry later.");
+
     public static readonly DomainError SaveConflict = DomainError.Conflict(
         "Payments.SaveConflict",
         "The plan was changed by someone else. Reload it and try again.");
