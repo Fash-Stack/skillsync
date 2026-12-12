@@ -23,9 +23,7 @@ internal sealed record Money
                 nameof(amount));
         }
 
-        if (string.IsNullOrWhiteSpace(currency) ||
-            currency.Length != 3 ||
-            !currency.All(char.IsLetter))
+        if (!IsValidCurrency(currency))
         {
             throw new ArgumentException(
                 "The currency must be a three-letter code.",
@@ -36,6 +34,11 @@ internal sealed record Money
             Math.Round(amount, 2, MidpointRounding.AwayFromZero),
             currency.ToUpperInvariant());
     }
+
+    public static bool IsValidCurrency(string? currency) =>
+        !string.IsNullOrWhiteSpace(currency) &&
+        currency.Length == 3 &&
+        currency.All(char.IsLetter);
 
     public bool IsSameCurrencyAs(Money other) =>
         string.Equals(Currency, other.Currency, StringComparison.Ordinal);

@@ -49,6 +49,18 @@ internal sealed class StartInstalmentPlanHandler(
         }
         else
         {
+            if (!Money.IsValidCurrency(course.Currency))
+            {
+                return Result.Failure<StartInstalmentPlanResponse>(
+                    PaymentsApplicationErrors.InvalidCurrency);
+            }
+
+            if (course.Price < 0)
+            {
+                return Result.Failure<StartInstalmentPlanResponse>(
+                    PaymentsApplicationErrors.InvalidAmount);
+            }
+
             var planResult = InstalmentPlan.Create(
                 command.StudentId,
                 command.CourseId,
@@ -101,6 +113,9 @@ internal sealed class StartInstalmentPlanHandler(
         return Result.Success(new StartInstalmentPlanResponse(
             plan.Id,
             linkResult.Value.Url,
-            linkResult.Value.Reference));
+            linkResult.Value.Reference,
+            ReusedExistingPlan: existing is not null,
+            Parts: plan.Instalments.Count,
+            FirstInstalmentAmount: firstInstalment.Amount));
     }
 }

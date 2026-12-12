@@ -54,6 +54,9 @@ public class StartInstalmentPlanHandlerTests
         Assert.Equal(command.Email, request.Email);
         Assert.Equal("https://pay.example/link", result.Value.PaymentLinkUrl);
         Assert.Equal(request.Reference, result.Value.Reference);
+        Assert.False(result.Value.ReusedExistingPlan);
+        Assert.Equal(2, result.Value.Parts);
+        Assert.Equal(500.00m, result.Value.FirstInstalmentAmount.Amount);
     }
 
     [Fact]
@@ -83,6 +86,9 @@ public class StartInstalmentPlanHandlerTests
         var request = Assert.Single(_gateway.Requests);
         Assert.Equal(existing.Id, request.PlanId);
         Assert.Equal(1, request.InstalmentNumber);
+        Assert.True(result.Value.ReusedExistingPlan);
+        Assert.Equal(2, result.Value.Parts);
+        Assert.Equal(500.00m, result.Value.FirstInstalmentAmount.Amount);
     }
 
     [Fact]
@@ -151,6 +157,49 @@ public class StartInstalmentPlanHandlerTests
         Assert.True(result.IsFailure);
         Assert.Equal(PaymentsApplicationErrors.TemporaryError, result.Error);
         Assert.Equal(1, _repository.SaveCount);
+    }
+
+    [Fact]
+    public async Task Lowercase_catalogue_currency_is_normalised()
+    {
+        var courseId = Guid.NewGuid();
+        _catalogue.Add(Course(courseId, currency: "usd"));
+
+        var command = new StartInstalmentPlanCommand(
+            Guid.NewGuid(),
+            "student@example.com",
+            courseId,
+            2,
+            new DateOnly(2026, 1, 1));
+
+        var result = await CreateHandler().Handle(command, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+
+        var savedPlan = await _repository.GetAsync(result.Value.PlanId, CancellationToken.None);
+        Assert.NotNull(savedPlan);
+        Assert.Equal("USD", savedPlan.TotalPrice.Currency);
+    }
+
+    [Fact]
+    public async Task Bad_catalogue_currency_returns_an_error_without_throwing()
+    {
+        var courseId = Guid.NewGuid();
+        _catalogue.Add(Course(courseId, currency: "usd1"));
+
+        var command = new StartInstalmentPlanCommand(
+            Guid.NewGuid(),
+            "student@example.com",
+            courseId,
+            2,
+            new DateOnly(2026, 1, 1));
+
+        var result = await CreateHandler().Handle(command, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentsApplicationErrors.InvalidCurrency, result.Error);
+        Assert.Empty(_gateway.Requests);
+        Assert.Equal(0, _repository.SaveCount);
     }
 
     private static InstalmentPlan CreatePlan(

@@ -24,6 +24,14 @@ public class MoneyTests
     }
 
     [Fact]
+    public void Create_normalises_lowercase_currency()
+    {
+        var money = Money.Create(10m, "usd");
+
+        Assert.Equal("USD", money.Currency);
+    }
+
+    [Fact]
     public void Create_refuses_negative_amount()
     {
         Assert.Throws<ArgumentException>(() => Money.Create(-1m, "NGN"));
