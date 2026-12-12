@@ -3,6 +3,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\SkillSync.SharedKernel\SkillSync.SharedKernel.csproj" />
     <ProjectReference Include="..\SkillSync.Payments.Contracts\SkillSync.Payments.Contracts.csproj" />
+    <ProjectReference Include="..\..\Catalogue\SkillSync.Catalogue.Contracts\SkillSync.Catalogue.Contracts.csproj" />
+    <ProjectReference Include="..\..\Identity\SkillSync.Identity.Contracts\SkillSync.Identity.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>
