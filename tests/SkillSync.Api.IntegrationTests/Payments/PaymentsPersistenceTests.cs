@@ -1,0 +1,300 @@
+using System.Text.Json;
+
+using Microsoft.EntityFrameworkCore;
+
+using SkillSync.Api.IntegrationTests.Fixtures;
+using SkillSync.Payments.Contracts.Events;
+using SkillSync.Payments.Domain;
+using SkillSync.Payments.Infrastructure.Persistence;
+
+namespace SkillSync.Api.IntegrationTests.Payments;
+
+public class PaymentsPersistenceTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    private static readonly DateTimeOffset UtcNow =
+        new(2026, 1, 1, 10, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task Plan_round_trips_money_and_instalments()
+    {
+        var plan = CreatePlan(Guid.NewGuid(), Guid.NewGuid());
+
+        await using (var dbContext = CreateDbContext())
+        {
+            dbContext.InstalmentPlans.Add(plan);
+            await dbContext.SaveChangesAsync();
+        }
+
+        await using (var dbContext = CreateDbContext())
+        {
+            var loaded = await dbContext.InstalmentPlans
+                .Include(candidate => candidate.Instalments)
+                .SingleAsync(candidate => candidate.Id == plan.Id);
+
+            Assert.Equal(1000.00m, loaded.TotalPrice.Amount);
+            Assert.Equal("NGN", loaded.TotalPrice.Currency);
+            Assert.Equal(InstalmentPlanStatus.Active, loaded.Status);
+            Assert.Equal(2, loaded.Instalments.Count);
+
+            var first = loaded.Instalments
+                .OrderBy(instalment => instalment.Number)
+                .First();
+
+            Assert.Equal(500.00m, first.Amount.Amount);
+            Assert.Equal("NGN", first.Amount.Currency);
+            Assert.Equal(new DateOnly(2026, 1, 1), first.DueDate);
+        }
+    }
+
+    [Fact]
+    public async Task Second_unfinished_plan_for_same_student_and_course_is_a_conflict()
+    {
+        var studentId = Guid.NewGuid();
+        var courseId = Guid.NewGuid();
+
+        await using var dbContext = CreateDbContext();
+
+        var repository = new InstalmentPlanRepository(dbContext);
+
+        var first = CreatePlan(studentId, courseId);
+        repository.Add(first);
+        Assert.True((await repository.SaveChangesAsync(first, CancellationToken.None)).IsSuccess);
+
+        var second = CreatePlan(studentId, courseId);
+        repository.Add(second);
+        var result = await repository.SaveChangesAsync(second, CancellationToken.None);
+
+        Assert.True(result.IsConflict);
+    }
+
+    [Fact]
+    public async Task Completed_plan_allows_a_new_plan_for_same_student_and_course()
+    {
+        var studentId = Guid.NewGuid();
+        var courseId = Guid.NewGuid();
+
+        await using var dbContext = CreateDbContext();
+
+        var repository = new InstalmentPlanRepository(dbContext);
+
+        var plan = CreatePlan(studentId, courseId);
+
+        foreach (var instalment in plan.Instalments.OrderBy(item => item.Number))
+        {
+            Assert.True(plan.RecordPayment(
+                instalment.Amount,
+                UtcNow,
+                $"ref-{instalment.Number}").IsSuccess);
+        }
+
+        Assert.Equal(InstalmentPlanStatus.Completed, plan.Status);
+
+        repository.Add(plan);
+        Assert.True((await repository.SaveChangesAsync(plan, CancellationToken.None)).IsSuccess);
+
+        var second = CreatePlan(studentId, courseId);
+        repository.Add(second);
+
+        Assert.True((await repository.SaveChangesAsync(second, CancellationToken.None)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task Duplicate_provider_reference_is_a_conflict()
+    {
+        await using var dbContext = CreateDbContext();
+
+        var repository = new InstalmentPlanRepository(dbContext);
+
+        var first = CreatePlan(Guid.NewGuid(), Guid.NewGuid());
+        Assert.True(first.RecordPayment(
+            first.Instalments.First().Amount,
+            UtcNow,
+            "shared-reference").IsSuccess);
+
+        repository.Add(first);
+        Assert.True((await repository.SaveChangesAsync(first, CancellationToken.None)).IsSuccess);
+
+        var second = CreatePlan(Guid.NewGuid(), Guid.NewGuid());
+        Assert.True(second.RecordPayment(
+            second.Instalments.First().Amount,
+            UtcNow,
+            "shared-reference").IsSuccess);
+
+        repository.Add(second);
+        var result = await repository.SaveChangesAsync(second, CancellationToken.None);
+
+        Assert.True(result.IsConflict);
+    }
+
+    [Fact]
+    public async Task Concurrent_payments_on_the_same_instalment_conflict()
+    {
+        var plan = CreatePlan(Guid.NewGuid(), Guid.NewGuid());
+
+        await using (var seedContext = CreateDbContext())
+        {
+            seedContext.InstalmentPlans.Add(plan);
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var firstContext = CreateDbContext();
+        await using var secondContext = CreateDbContext();
+
+        var firstRepository = new InstalmentPlanRepository(firstContext);
+        var secondRepository = new InstalmentPlanRepository(secondContext);
+
+        var firstPlan = await firstRepository.GetAsync(plan.Id, CancellationToken.None);
+        var secondPlan = await secondRepository.GetAsync(plan.Id, CancellationToken.None);
+
+        Assert.NotNull(firstPlan);
+        Assert.NotNull(secondPlan);
+
+        Assert.True(firstPlan!.RecordPayment(
+            firstPlan.Instalments.First().Amount,
+            UtcNow,
+            "first-reference").IsSuccess);
+
+        Assert.True(secondPlan!.RecordPayment(
+            secondPlan.Instalments.First().Amount,
+            UtcNow,
+            "second-reference").IsSuccess);
+
+        Assert.True((await firstRepository.SaveChangesAsync(
+            firstPlan,
+            CancellationToken.None)).IsSuccess);
+
+        var result = await secondRepository.SaveChangesAsync(
+            secondPlan,
+            CancellationToken.None);
+
+        Assert.True(result.IsConflict);
+    }
+
+    [Fact]
+    public async Task Paid_on_is_saved_as_utc()
+    {
+        var paidOn = new DateTimeOffset(2026, 1, 2, 12, 0, 0, TimeSpan.FromHours(2));
+
+        var plan = CreatePlan(Guid.NewGuid(), Guid.NewGuid());
+        Assert.True(plan.RecordPayment(
+            plan.Instalments.First().Amount,
+            paidOn,
+            "utc-reference").IsSuccess);
+
+        await using (var dbContext = CreateDbContext())
+        {
+            var repository = new InstalmentPlanRepository(dbContext);
+            repository.Add(plan);
+            Assert.True((await repository.SaveChangesAsync(plan, CancellationToken.None)).IsSuccess);
+        }
+
+        await using (var dbContext = CreateDbContext())
+        {
+            var loaded = await dbContext.InstalmentPlans
+                .Include(candidate => candidate.Instalments)
+                .SingleAsync(candidate => candidate.Id == plan.Id);
+
+            var paidInstalment = loaded.Instalments.Single(instalment => instalment.Number == 1);
+
+            Assert.NotNull(paidInstalment.PaidOn);
+            Assert.Equal(TimeSpan.Zero, paidInstalment.PaidOn!.Value.Offset);
+            Assert.Equal(paidOn.UtcDateTime, paidInstalment.PaidOn.Value.UtcDateTime);
+        }
+    }
+
+    [Fact]
+    public async Task Payment_adds_one_outbox_event_and_clears_domain_events()
+    {
+        var plan = CreatePlan(Guid.NewGuid(), Guid.NewGuid());
+        Assert.True(plan.RecordPayment(
+            plan.Instalments.First().Amount,
+            UtcNow,
+            "outbox-reference").IsSuccess);
+
+        Assert.Single(plan.DomainEvents);
+
+        await using (var dbContext = CreateDbContext())
+        {
+            var repository = new InstalmentPlanRepository(dbContext);
+            repository.Add(plan);
+            Assert.True((await repository.SaveChangesAsync(plan, CancellationToken.None)).IsSuccess);
+        }
+
+        Assert.Empty(plan.DomainEvents);
+
+        await using (var dbContext = CreateDbContext())
+        {
+            var messages = await dbContext.OutboxMessages
+                .Where(message => message.Type == typeof(PaymentSucceededIntegrationEvent).FullName)
+                .ToListAsync();
+
+            var matched = messages
+                .Select(message => new
+                {
+                    Message = message,
+                    Event = JsonSerializer.Deserialize<PaymentSucceededIntegrationEvent>(
+                        message.Content)
+                })
+                .Where(item => item.Event?.PlanId == plan.Id)
+                .ToList();
+
+            var item = Assert.Single(matched);
+            var integrationEvent = item.Event!;
+
+            Assert.Equal(typeof(PaymentSucceededIntegrationEvent).FullName, item.Message.Type);
+            Assert.Equal(plan.Id, integrationEvent.PlanId);
+            Assert.Equal(1, integrationEvent.InstalmentNumber);
+            Assert.Equal(500.00m, integrationEvent.Amount);
+            Assert.Equal("NGN", integrationEvent.Currency);
+            Assert.Equal("outbox-reference", integrationEvent.ProviderReference);
+            Assert.Equal(TimeSpan.Zero, item.Message.OccuredAtUtc.Offset);
+        }
+    }
+
+    [Fact]
+    public async Task Read_queries_return_only_the_students_plans()
+    {
+        var studentId = Guid.NewGuid();
+        var courseId = Guid.NewGuid();
+        var otherStudentId = Guid.NewGuid();
+
+        await using (var dbContext = CreateDbContext())
+        {
+            dbContext.InstalmentPlans.Add(CreatePlan(studentId, courseId));
+            dbContext.InstalmentPlans.Add(CreatePlan(otherStudentId, Guid.NewGuid()));
+            await dbContext.SaveChangesAsync();
+        }
+
+        await using (var dbContext = CreateDbContext())
+        {
+            var queries = new InstalmentReadQueries(dbContext);
+
+            var plans = await queries.GetForStudentAsync(studentId, CancellationToken.None);
+
+            var plan = Assert.Single(plans);
+
+            Assert.Equal(courseId, plan.CourseId);
+            Assert.Equal(1000.00m, plan.TotalAmount);
+            Assert.Equal("NGN", plan.Currency);
+            Assert.Equal("Active", plan.Status);
+            Assert.Equal(2, plan.Instalments.Count);
+            Assert.All(
+                plan.Instalments,
+                instalment => Assert.Equal("Pending", instalment.Status));
+        }
+    }
+
+    private PaymentsDbContext CreateDbContext() =>
+        new(new DbContextOptionsBuilder<PaymentsDbContext>()
+            .UseNpgsql(factory.ConnectionString)
+            .Options);
+
+    private static InstalmentPlan CreatePlan(Guid studentId, Guid courseId) =>
+        InstalmentPlan.Create(
+            studentId,
+            courseId,
+            Money.Create(1000m, "NGN"),
+            2,
+            new DateOnly(2026, 1, 1),
+            UtcNow).Value;
+}
