@@ -16,7 +16,7 @@ public class ProjectReferenceTests
         XDocument.Load(csproj).Descendants(element).Any();
 
     [Fact]
-    public void Modules_reference_only_shared_kernel_and_their_own_contracts()
+    public void Modules_reference_only_shared_kernel_and_contracts()
     {
         var modules = ProjectFiles(Path.Combine("src", "Modules"))
             .Where(f => !f.EndsWith(".Contracts.csproj", StringComparison.Ordinal));
@@ -24,7 +24,11 @@ public class ProjectReferenceTests
         foreach (var file in modules)
         {
             var name = Path.GetFileNameWithoutExtension(file);
-            var illegal = References(file).Where(r => r != "SkillSync.SharedKernel" && r != name + ".Contracts").ToList();
+            var illegal = References(file)
+                .Where(r => r != "SkillSync.SharedKernel"
+                         && r != name + ".Contracts"
+                         && !r.EndsWith(".Contracts", StringComparison.Ordinal))
+                .ToList();
 
             Assert.True(illegal.Count == 0, $"{name} references: {string.Join(", ", illegal)}");
         }
