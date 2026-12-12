@@ -41,6 +41,7 @@ namespace SkillSync.Payments.Infrastructure.Persistence.Migrations
                     Type = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
                     Content = table.Column<string>(type: "text", nullable: false),
                     OccuredAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    RetryCount = table.Column<int>(type: "integer", nullable: false, defaultValue: 0),
                     ProcessedOnUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     Error = table.Column<string>(type: "character varying(4000)", maxLength: 4000, nullable: true)
                 },
@@ -76,6 +77,12 @@ namespace SkillSync.Payments.Infrastructure.Persistence.Migrations
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                 });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_InstalmentPlans_StudentId",
+                schema: "payments",
+                table: "InstalmentPlans",
+                column: "StudentId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_InstalmentPlans_StudentId_CourseId",

@@ -6,6 +6,7 @@ internal sealed class OutboxMessage
     public string Type { get; private set; } = null!;
     public string Content { get; private set; } = null!;
     public DateTimeOffset OccuredAtUtc { get; private set; }
+    public int RetryCount { get; private set; }
     public DateTimeOffset? ProcessedOnUtc { get; private set; }
     public string? Error { get; private set; }
 

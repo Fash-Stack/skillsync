@@ -86,6 +86,8 @@ namespace SkillSync.Payments.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("StudentId");
+
                     b.HasIndex("StudentId", "CourseId")
                         .IsUnique()
                         .HasFilter("\"Status\" IN (0, 2)");
@@ -112,6 +114,11 @@ namespace SkillSync.Payments.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("ProcessedOnUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("RetryCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
 
                     b.Property<string>("Type")
                         .IsRequired()

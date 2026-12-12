@@ -48,6 +48,8 @@ internal sealed class InstalmentPlanConfiguration : IEntityTypeConfiguration<Ins
             .IsRequired()
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasIndex(plan => plan.StudentId);
+
         builder.HasIndex(plan => new { plan.StudentId, plan.CourseId })
             .IsUnique()
             .HasFilter("\"Status\" IN (0, 2)");

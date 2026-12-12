@@ -241,6 +241,7 @@ public class PaymentsPersistenceTests(ApiFactory factory) : IClassFixture<ApiFac
             var item = Assert.Single(matched);
             var integrationEvent = item.Event!;
 
+            Assert.Equal(typeof(PaymentSucceededIntegrationEvent).FullName, item.Message.Type);
             Assert.Equal(plan.Id, integrationEvent.PlanId);
             Assert.Equal(1, integrationEvent.InstalmentNumber);
             Assert.Equal(500.00m, integrationEvent.Amount);
