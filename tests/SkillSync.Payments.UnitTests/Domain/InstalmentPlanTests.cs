@@ -142,6 +142,29 @@ public class InstalmentPlanTests
     }
 
     [Fact]
+    public void Repeated_reference_for_last_instalment_returns_duplicate()
+    {
+        var plan = CreatePlan(10m, 2);
+
+        foreach (var instalment in plan.Instalments)
+        {
+            Assert.True(plan.RecordPayment(
+                instalment.Amount,
+                Now,
+                $"ref-{instalment.Number}").IsSuccess);
+        }
+
+        Assert.Equal(InstalmentPlanStatus.Completed, plan.Status);
+
+        var last = plan.Instalments.Last();
+
+        var result = plan.RecordPayment(last.Amount, Now, "ref-2");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentsErrors.DuplicateReference, result.Error);
+    }
+
+    [Fact]
     public void Late_instalment_becomes_overdue_and_plan_goes_overdue()
     {
         var plan = CreatePlan();

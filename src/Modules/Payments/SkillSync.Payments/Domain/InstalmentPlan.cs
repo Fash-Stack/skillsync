@@ -122,16 +122,6 @@ internal sealed class InstalmentPlan
         ArgumentNullException.ThrowIfNull(amount);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerReference);
 
-        var nextUnpaid = _instalments
-            .Where(instalment => instalment.Status != InstalmentStatus.Paid)
-            .OrderBy(instalment => instalment.Number)
-            .FirstOrDefault();
-
-        if (nextUnpaid is null)
-        {
-            return Result.Failure(PaymentsErrors.PlanCompleted);
-        }
-
         var referenceAlreadyUsed = _instalments.Any(instalment =>
             instalment.Status == InstalmentStatus.Paid &&
             string.Equals(
@@ -142,6 +132,16 @@ internal sealed class InstalmentPlan
         if (referenceAlreadyUsed)
         {
             return Result.Failure(PaymentsErrors.DuplicateReference);
+        }
+
+        var nextUnpaid = _instalments
+            .Where(instalment => instalment.Status != InstalmentStatus.Paid)
+            .OrderBy(instalment => instalment.Number)
+            .FirstOrDefault();
+
+        if (nextUnpaid is null)
+        {
+            return Result.Failure(PaymentsErrors.PlanCompleted);
         }
 
         if (!TotalPrice.IsSameCurrencyAs(amount))
