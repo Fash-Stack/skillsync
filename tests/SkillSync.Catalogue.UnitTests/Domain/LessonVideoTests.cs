@@ -13,7 +13,7 @@ public class LessonVideoTests
     private static Lesson Upload()
     {
         var lesson = CreateVideoLesson();
-        var result = lesson.StartUpload(Guid.NewGuid());
+        var result = lesson.StartUpload("mux-upload-1");
         Assert.True(result.IsSuccess);
         return lesson;
     }
@@ -29,7 +29,7 @@ public class LessonVideoTests
     private static Lesson Ready()
     {
         var lesson = Processing();
-        var result = lesson.MarkReady(LengthSeconds, SizeBytes);
+        var result = lesson.MarkReady("mux-asset-1", "mux-playback-1", LengthSeconds, SizeBytes);
         Assert.True(result.IsSuccess);
         return lesson;
     }
@@ -40,13 +40,14 @@ public class LessonVideoTests
     public void StartUpload_WhenNone_StartsUploading()
     {
         var lesson = CreateVideoLesson();
-        var assetId = Guid.NewGuid();
 
-        var result = lesson.StartUpload(assetId);
+        var result = lesson.StartUpload("mux-upload-1");
 
         Assert.True(result.IsSuccess);
         Assert.Equal(VideoStatus.Uploading, lesson.VideoStatus);
-        Assert.Equal(assetId, lesson.VideoAssetId);
+        Assert.Equal("mux-upload-1", lesson.VideoUploadId);
+        Assert.Null(lesson.VideoAssetId);
+        Assert.Null(lesson.VideoPlaybackId);
         Assert.Null(lesson.VideoLengthSeconds);
         Assert.Null(lesson.VideoSizeBytes);
     }
@@ -55,17 +56,15 @@ public class LessonVideoTests
     public void StartUpload_WhenFailed_RestartsUploadingWithNewAsset()
     {
         var lesson = Upload();
-        var oldAssetId = lesson.VideoAssetId;
         Assert.True(lesson.MarkProcessing().IsSuccess);
         Assert.True(lesson.MarkFailed().IsSuccess);
 
-        var newAssetId = Guid.NewGuid();
-        var result = lesson.StartUpload(newAssetId);
+        var result = lesson.StartUpload("mux-upload-2");
 
         Assert.True(result.IsSuccess);
         Assert.Equal(VideoStatus.Uploading, lesson.VideoStatus);
-        Assert.Equal(newAssetId, lesson.VideoAssetId);
-        Assert.NotEqual(oldAssetId, lesson.VideoAssetId);
+        Assert.Equal("mux-upload-2", lesson.VideoUploadId);
+        Assert.Null(lesson.VideoAssetId);
         Assert.Null(lesson.VideoLengthSeconds);
         Assert.Null(lesson.VideoSizeBytes);
     }
@@ -74,7 +73,7 @@ public class LessonVideoTests
     public void StartUpload_WhenUploading_ReturnsInvalidVideoStatusMove()
     {
         var lesson = Upload();
-        var result = lesson.StartUpload(Guid.NewGuid());
+        var result = lesson.StartUpload("mux-upload-1");
 
         Assert.True(result.IsFailure);
         Assert.Equal(CatalogueErrors.InvalidVideoStatusMove, result.Error);
@@ -85,7 +84,7 @@ public class LessonVideoTests
     public void StartUpload_WhenProcessing_ReturnsInvalidVideoStatusMove()
     {
         var lesson = Processing();
-        var result = lesson.StartUpload(Guid.NewGuid());
+        var result = lesson.StartUpload("mux-upload-1");
 
         Assert.True(result.IsFailure);
         Assert.Equal(CatalogueErrors.InvalidVideoStatusMove, result.Error);
@@ -96,7 +95,7 @@ public class LessonVideoTests
     public void StartUpload_WhenReady_ReturnsInvalidVideoStatusMoveAndKeepsState()
     {
         var lesson = Ready();
-        var result = lesson.StartUpload(Guid.NewGuid());
+        var result = lesson.StartUpload("mux-upload-1");
 
         Assert.True(result.IsFailure);
         Assert.Equal(CatalogueErrors.InvalidVideoStatusMove, result.Error);
@@ -174,7 +173,7 @@ public class LessonVideoTests
     {
         var lesson = Processing();
 
-        var result = lesson.MarkReady(LengthSeconds, SizeBytes);
+        var result = lesson.MarkReady("mux-asset-1", "mux-playback-1", LengthSeconds, SizeBytes);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(VideoStatus.Ready, lesson.VideoStatus);
@@ -187,7 +186,7 @@ public class LessonVideoTests
     {
         var lesson = CreateVideoLesson();
 
-        var result = lesson.MarkReady(LengthSeconds, SizeBytes);
+        var result = lesson.MarkReady("mux-asset-1", "mux-playback-1", LengthSeconds, SizeBytes);
 
         Assert.True(result.IsFailure);
         Assert.Equal(CatalogueErrors.InvalidVideoStatusMove, result.Error);
@@ -195,15 +194,18 @@ public class LessonVideoTests
     }
 
     [Fact]
-    public void MarkReady_WhenUploading_ReturnsInvalidVideoStatusMove()
+    public void MarkReady_WhenUploading_TransitionsToReady()
     {
+        // video.asset.ready can arrive before video.upload.asset_created.
         var lesson = Upload();
 
-        var result = lesson.MarkReady(LengthSeconds, SizeBytes);
+        var result = lesson.MarkReady("mux-asset-1", "mux-playback-1", LengthSeconds, null);
 
-        Assert.True(result.IsFailure);
-        Assert.Equal(CatalogueErrors.InvalidVideoStatusMove, result.Error);
-        Assert.Equal(VideoStatus.Uploading, lesson.VideoStatus);
+        Assert.True(result.IsSuccess);
+        Assert.Equal(VideoStatus.Ready, lesson.VideoStatus);
+        Assert.Equal("mux-asset-1", lesson.VideoAssetId);
+        Assert.Equal("mux-playback-1", lesson.VideoPlaybackId);
+        Assert.Null(lesson.VideoSizeBytes);
     }
 
     [Fact]
@@ -211,7 +213,7 @@ public class LessonVideoTests
     {
         var lesson = Ready();
 
-        var result = lesson.MarkReady(LengthSeconds, SizeBytes);
+        var result = lesson.MarkReady("mux-asset-1", "mux-playback-1", LengthSeconds, SizeBytes);
 
         Assert.True(result.IsFailure);
         Assert.Equal(CatalogueErrors.InvalidVideoStatusMove, result.Error);
@@ -224,7 +226,7 @@ public class LessonVideoTests
         var lesson = Upload();
         Assert.True(lesson.MarkFailed().IsSuccess);
 
-        var result = lesson.MarkReady(LengthSeconds, SizeBytes);
+        var result = lesson.MarkReady("mux-asset-1", "mux-playback-1", LengthSeconds, SizeBytes);
 
         Assert.True(result.IsFailure);
         Assert.Equal(CatalogueErrors.InvalidVideoStatusMove, result.Error);
@@ -237,7 +239,7 @@ public class LessonVideoTests
         var lesson = Processing();
 
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => lesson.MarkReady(-1, SizeBytes));
+            () => lesson.MarkReady("mux-asset-1", "mux-playback-1", -1, SizeBytes));
     }
 
     [Fact]
@@ -246,7 +248,7 @@ public class LessonVideoTests
         var lesson = Processing();
 
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => lesson.MarkReady(LengthSeconds, -1));
+            () => lesson.MarkReady("mux-asset-1", "mux-playback-1", LengthSeconds, -1));
     }
 
     // MarkFailed (Uploading/Processing -> Failed)
@@ -308,5 +310,32 @@ public class LessonVideoTests
         Assert.True(result.IsFailure);
         Assert.Equal(CatalogueErrors.InvalidVideoStatusMove, result.Error);
         Assert.Equal(VideoStatus.Failed, lesson.VideoStatus);
+    }
+
+    // AssignAsset (video.upload.asset_created)
+
+    [Fact]
+    public void AssignAsset_WhenUploading_MovesToProcessingAndStoresIds()
+    {
+        var lesson = Upload();
+
+        var result = lesson.AssignAsset("mux-asset-9", "mux-playback-9");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(VideoStatus.Processing, lesson.VideoStatus);
+        Assert.Equal("mux-asset-9", lesson.VideoAssetId);
+        Assert.Equal("mux-playback-9", lesson.VideoPlaybackId);
+    }
+
+    [Fact]
+    public void AssignAsset_WhenReady_ReturnsInvalidVideoStatusMove()
+    {
+        var lesson = Ready();
+
+        var result = lesson.AssignAsset("mux-asset-9", "mux-playback-9");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(VideoStatus.Ready, lesson.VideoStatus);
+        Assert.Equal("mux-asset-1", lesson.VideoAssetId);
     }
 }

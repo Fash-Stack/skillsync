@@ -44,13 +44,17 @@ internal static class CourseTestData
         return course;
     }
 
-    public static Guid MakeLessonVideoReady(Course course, Guid lessonId)
-    {
-        var assetId = Guid.NewGuid();
+    public static string MakeLessonVideoReady(Course course, Guid lessonId) =>
+        MakeLessonVideoReady(course, lessonId, out _, out _);
 
-        if (!course.AttachVideoAsset(lessonId, assetId).IsSuccess ||
-            !course.MarkVideoProcessing(assetId).IsSuccess ||
-            !course.MarkVideoReady(assetId, 600, 123_456).IsSuccess)
+    public static string MakeLessonVideoReady(Course course, Guid lessonId, out string assetId, out string playbackId)
+    {
+        assetId = $"mux-asset-{Guid.NewGuid():D}";
+        playbackId = $"mux-playback-{Guid.NewGuid():D}";
+
+        if (!course.AttachVideoAsset(lessonId, $"mux-upload-{Guid.NewGuid():D}").IsSuccess ||
+            !course.MarkVideoProcessing(lessonId).IsSuccess ||
+            !course.MarkVideoReady(lessonId, assetId, playbackId, 600, 123_456).IsSuccess)
         {
             throw new InvalidOperationException("Expected the lesson video to become ready.");
         }

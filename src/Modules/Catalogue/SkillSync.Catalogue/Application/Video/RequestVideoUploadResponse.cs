@@ -1,3 +1,3 @@
 namespace SkillSync.Catalogue.Application.Video;
 
-internal sealed record RequestVideoUploadResponse(Guid AssetId, string UploadUrl);
+internal sealed record RequestVideoUploadResponse(string UploadId, string UploadUrl);

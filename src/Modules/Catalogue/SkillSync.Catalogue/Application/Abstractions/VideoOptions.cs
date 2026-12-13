@@ -6,11 +6,15 @@ internal sealed class VideoOptions
 
     public string Provider { get; init; } = "Fake";
 
-    public string ApiKey { get; init; } = string.Empty;
+    public string TokenId { get; init; } = string.Empty;
+
+    public string TokenSecret { get; init; } = string.Empty;
 
     public string WebhookSigningSecret { get; init; } = string.Empty;
 
     public string CorsOrigin { get; init; } = string.Empty;
+
+    public bool UseTestAssets { get; init; }
 
     public static readonly string[] DefaultAllowedFileTypes =
         ["video/mp4", "video/quicktime", "video/webm"];

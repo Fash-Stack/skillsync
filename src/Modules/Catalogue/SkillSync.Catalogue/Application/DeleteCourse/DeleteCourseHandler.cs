@@ -29,7 +29,8 @@ internal sealed class DeleteCourseHandler(
         var assetIds = course.Sections
             .SelectMany(section => section.Lessons)
             .Select(lesson => lesson.VideoAssetId)
-            .Where(assetId => assetId != Guid.Empty)
+            .OfType<string>()
+            .Where(assetId => !string.IsNullOrWhiteSpace(assetId))
             .Distinct()
             .ToList();
 

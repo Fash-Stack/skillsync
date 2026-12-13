@@ -43,8 +43,11 @@ internal sealed class VideoReconciliationProcessor(
 
             foreach (var lesson in course.Sections.SelectMany(section => section.Lessons))
             {
-                if (lesson.VideoStatus != VideoStatus.Processing)
+                if (lesson.VideoStatus != VideoStatus.Processing ||
+                    string.IsNullOrWhiteSpace(lesson.VideoAssetId))
+                {
                     continue;
+                }
 
                 var status = await videoService.GetAssetStatusAsync(lesson.VideoAssetId, cancellationToken);
 
@@ -54,9 +57,11 @@ internal sealed class VideoReconciliationProcessor(
                 if (status.Value.Kind == VideoAssetStateKind.Ready)
                 {
                     var result = course.MarkVideoReady(
+                        lesson.Id,
                         lesson.VideoAssetId,
-                        status.Value.LengthSeconds ?? 0,
-                        status.Value.SizeBytes ?? 0);
+                        status.Value.PlaybackId ?? lesson.VideoPlaybackId,
+                        status.Value.LengthSeconds,
+                        status.Value.SizeBytes);
 
                     if (result.IsFailure)
                         continue;
@@ -65,7 +70,7 @@ internal sealed class VideoReconciliationProcessor(
                 }
                 else if (status.Value.Kind == VideoAssetStateKind.Failed)
                 {
-                    var result = course.MarkVideoFailed(lesson.VideoAssetId);
+                    var result = course.MarkVideoFailed(lesson.Id);
 
                     if (result.IsFailure)
                         continue;

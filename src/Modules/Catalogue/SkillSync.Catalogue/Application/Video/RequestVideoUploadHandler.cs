@@ -51,7 +51,7 @@ internal sealed class RequestVideoUploadHandler(
         if (ticket.IsFailure)
             return Result.Failure<RequestVideoUploadResponse>(ticket.Error);
 
-        var attach = course.AttachVideoAsset(command.LessonId, ticket.Value.AssetId);
+        var attach = course.AttachVideoAsset(command.LessonId, ticket.Value.UploadId);
 
         if (attach.IsFailure)
             return Result.Failure<RequestVideoUploadResponse>(attach.Error);
@@ -62,7 +62,7 @@ internal sealed class RequestVideoUploadHandler(
             return Result.Failure<RequestVideoUploadResponse>(saveResult.Error);
 
         return Result.Success(new RequestVideoUploadResponse(
-            ticket.Value.AssetId,
+            ticket.Value.UploadId,
             ticket.Value.UploadUrl.ToString()));
     }
 }

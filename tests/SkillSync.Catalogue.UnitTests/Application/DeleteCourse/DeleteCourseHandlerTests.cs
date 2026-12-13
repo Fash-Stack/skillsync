@@ -20,7 +20,7 @@ public class DeleteCourseHandlerTests
             .Returns(Result.Success());
 
         _videoService
-            .DeleteVideoAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .DeleteVideoAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Result.Success());
     }
 

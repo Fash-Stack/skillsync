@@ -5,6 +5,8 @@ namespace SkillSync.Catalogue.Infrastructure.Video;
 
 internal static class MuxWebhookSignatureVerifier
 {
+    public static readonly TimeSpan TimestampTolerance = TimeSpan.FromSeconds(300);
+
     public static bool Verify(string signatureHeader, string body, string signingSecret)
     {
         if (string.IsNullOrWhiteSpace(signatureHeader) ||
@@ -26,6 +28,14 @@ internal static class MuxWebhookSignatureVerifier
         return CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(expected),
             Encoding.UTF8.GetBytes(signature.ToUpperInvariant()));
+    }
+
+    public static bool TryGetTimestamp(string signatureHeader, out long unixSeconds)
+    {
+        unixSeconds = 0;
+
+        return TryExtract(signatureHeader, "t", out var timestamp) &&
+               long.TryParse(timestamp, out unixSeconds);
     }
 
     private static bool TryExtract(string header, string key, out string value)

@@ -21,7 +21,8 @@ public class VideoOptionsRegistrationTests
             services.AddCatalogueModule(
                 CreateConfiguration(
                     "Mux",
-                    apiKey: "key",
+                    tokenId: "token-id",
+                tokenSecret: "token-secret",
                     webhookSecret: "secret",
                     corsOrigin: null),
                 CreateEnvironment(Environments.Development)));
@@ -37,7 +38,8 @@ public class VideoOptionsRegistrationTests
         services.AddCatalogueModule(
             CreateConfiguration(
                 "Mux",
-                apiKey: "key",
+                tokenId: "token-id",
+                tokenSecret: "token-secret",
                 webhookSecret: "secret",
                 corsOrigin: "https://example.com"),
             CreateEnvironment(Environments.Development));
@@ -132,14 +134,82 @@ public class VideoOptionsRegistrationTests
         Assert.IsType<FakeVideoService>(videoService);
     }
 
+    [Fact]
+    public void AddCatalogueModule_WithFakeInProduction_Throws()
+    {
+        var services = new ServiceCollection();
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            services.AddCatalogueModule(
+                CreateConfiguration("Fake"),
+                CreateEnvironment(Environments.Production)));
+
+        Assert.Contains("production", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AddCatalogueModule_WithMuxAndMissingTokenId_Throws()
+    {
+        var services = new ServiceCollection();
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            services.AddCatalogueModule(
+                CreateConfiguration(
+                    "Mux",
+                    tokenSecret: "token-secret",
+                    webhookSecret: "secret",
+                    corsOrigin: "https://example.com"),
+                CreateEnvironment(Environments.Development)));
+
+        Assert.Contains("Video:TokenId", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddCatalogueModule_WithMuxAndMissingTokenSecret_Throws()
+    {
+        var services = new ServiceCollection();
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            services.AddCatalogueModule(
+                CreateConfiguration(
+                    "Mux",
+                    tokenId: "token-id",
+                    webhookSecret: "secret",
+                    corsOrigin: "https://example.com"),
+                CreateEnvironment(Environments.Development)));
+
+        Assert.Contains("Video:TokenSecret", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddCatalogueModule_WithUseTestAssetsInProduction_Throws()
+    {
+        var services = new ServiceCollection();
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            services.AddCatalogueModule(
+                CreateConfiguration(
+                    "Mux",
+                    tokenId: "token-id",
+                    tokenSecret: "token-secret",
+                    webhookSecret: "secret",
+                    corsOrigin: "https://example.com",
+                    useTestAssets: true),
+                CreateEnvironment(Environments.Production)));
+
+        Assert.Contains("UseTestAssets", exception.Message, StringComparison.Ordinal);
+    }
+
     private static IConfiguration CreateConfiguration(
         string provider,
-        string? apiKey = null,
+        string? tokenId = null,
+        string? tokenSecret = null,
         string? webhookSecret = null,
         string? corsOrigin = null,
         string? maxUploadSizeBytes = null,
         string? processingTimeoutMinutes = null,
-        string[]? allowedFileTypes = null)
+        string[]? allowedFileTypes = null,
+        bool useTestAssets = false)
     {
         var values = new Dictionary<string, string?>
         {
@@ -148,8 +218,11 @@ public class VideoOptionsRegistrationTests
             ["Video:Provider"] = provider
         };
 
-        if (apiKey is not null)
-            values["Video:ApiKey"] = apiKey;
+        if (tokenId is not null)
+            values["Video:TokenId"] = tokenId;
+
+        if (tokenSecret is not null)
+            values["Video:TokenSecret"] = tokenSecret;
 
         if (webhookSecret is not null)
             values["Video:WebhookSigningSecret"] = webhookSecret;
@@ -162,6 +235,9 @@ public class VideoOptionsRegistrationTests
 
         if (processingTimeoutMinutes is not null)
             values["Video:ProcessingTimeoutMinutes"] = processingTimeoutMinutes;
+
+        if (useTestAssets)
+            values["Video:UseTestAssets"] = "true";
 
         if (allowedFileTypes is not null)
         {

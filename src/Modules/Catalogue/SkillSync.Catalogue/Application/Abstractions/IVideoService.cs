@@ -13,9 +13,10 @@ internal enum VideoAssetStateKind
 internal sealed record VideoAssetState(
     VideoAssetStateKind Kind,
     int? LengthSeconds,
-    long? SizeBytes);
+    long? SizeBytes,
+    string? PlaybackId);
 
-internal sealed record VideoUploadTicket(Guid AssetId, Uri UploadUrl);
+internal sealed record VideoUploadTicket(string UploadId, Uri UploadUrl);
 
 internal sealed record VideoPlaybackLink(Uri PlayUrl, TimeSpan Lifetime);
 
@@ -23,9 +24,9 @@ internal interface IVideoService
 {
     Task<Result<VideoUploadTicket>> CreateUploadAsync(Guid lessonId, CancellationToken cancellationToken);
 
-    Task<Result<VideoPlaybackLink>> GetPlayLinkAsync(Guid assetId, CancellationToken cancellationToken);
+    Task<Result<VideoPlaybackLink>> GetPlayLinkAsync(string playbackId, CancellationToken cancellationToken);
 
-    Task<Result<VideoAssetState>> GetAssetStatusAsync(Guid assetId, CancellationToken cancellationToken);
+    Task<Result<VideoAssetState>> GetAssetStatusAsync(string assetId, CancellationToken cancellationToken);
 
-    Task<Result> DeleteVideoAsync(Guid assetId, CancellationToken cancellationToken);
+    Task<Result> DeleteVideoAsync(string assetId, CancellationToken cancellationToken);
 }

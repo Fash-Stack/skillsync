@@ -9,46 +9,53 @@ internal sealed class FakeVideoService : IVideoService
 {
     public static readonly TimeSpan PlayLinkLifetime = TimeSpan.FromHours(1);
 
+    public static string UploadIdFor(Guid lessonId) => $"fake-upload-{lessonId:D}";
+
+    public static string AssetIdFor(Guid lessonId) => $"fake-asset-{lessonId:D}";
+
+    public static string PlaybackIdFor(Guid lessonId) => $"fake-playback-{lessonId:D}";
+
     public Task<Result<VideoUploadTicket>> CreateUploadAsync(Guid lessonId, CancellationToken cancellationToken)
     {
         if (lessonId == Guid.Empty)
             return Task.FromResult(Result.Failure<VideoUploadTicket>(CatalogueErrors.LessonNotFound));
 
         var ticket = new VideoUploadTicket(
-            lessonId,
-            new Uri($"https://video.fake.local/upload/{lessonId}"));
+            UploadIdFor(lessonId),
+            new Uri($"https://video.fake.local/upload/{lessonId:D}"));
 
         return Task.FromResult(Result.Success(ticket));
     }
 
-    public Task<Result<VideoPlaybackLink>> GetPlayLinkAsync(Guid assetId, CancellationToken cancellationToken)
+    public Task<Result<VideoPlaybackLink>> GetPlayLinkAsync(string playbackId, CancellationToken cancellationToken)
     {
-        if (assetId == Guid.Empty)
+        if (string.IsNullOrWhiteSpace(playbackId))
             return Task.FromResult(Result.Failure<VideoPlaybackLink>(CatalogueErrors.VideoNotFound));
 
         var link = new VideoPlaybackLink(
-            new Uri($"https://video.fake.local/play/{assetId}.m3u8"),
+            new Uri($"https://video.fake.local/play/{playbackId.Trim()}.m3u8"),
             PlayLinkLifetime);
 
         return Task.FromResult(Result.Success(link));
     }
 
-    public Task<Result<VideoAssetState>> GetAssetStatusAsync(Guid assetId, CancellationToken cancellationToken)
+    public Task<Result<VideoAssetState>> GetAssetStatusAsync(string assetId, CancellationToken cancellationToken)
     {
-        if (assetId == Guid.Empty)
+        if (string.IsNullOrWhiteSpace(assetId))
             return Task.FromResult(Result.Failure<VideoAssetState>(CatalogueErrors.VideoNotFound));
 
         var state = new VideoAssetState(
             VideoAssetStateKind.Ready,
-            LengthSeconds: 0,
-            SizeBytes: 0);
+            LengthSeconds: null,
+            SizeBytes: null,
+            PlaybackId: $"fake-playback-{assetId.Trim()}");
 
         return Task.FromResult(Result.Success(state));
     }
 
-    public Task<Result> DeleteVideoAsync(Guid assetId, CancellationToken cancellationToken)
+    public Task<Result> DeleteVideoAsync(string assetId, CancellationToken cancellationToken)
     {
-        if (assetId == Guid.Empty)
+        if (string.IsNullOrWhiteSpace(assetId))
             return Task.FromResult(Result.Failure(CatalogueErrors.VideoNotFound));
 
         return Task.FromResult(Result.Success());

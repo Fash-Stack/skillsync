@@ -1,3 +1,5 @@
+using System.Data.Common;
+using System.Linq.Expressions;
 using System.Text.Json;
 
 using Microsoft.EntityFrameworkCore;
@@ -33,22 +35,46 @@ internal sealed class CourseRepository(CatalogueDbContext dbContext) : ICourseRe
         return course;
     }
 
-    public async Task<Course?> GetByVideoAssetIdAsync(Guid assetId, CancellationToken cancellationToken)
+    public Task<Course?> GetByVideoLessonAsync(Guid lessonId, CancellationToken cancellationToken) =>
+        GetByVideoLessonAsync(
+            course => course.Sections.Any(section =>
+                section.Lessons.Any(lesson => lesson.Id == lessonId)),
+            cancellationToken);
+
+    public Task<Course?> GetByVideoAssetIdAsync(string assetId, CancellationToken cancellationToken) =>
+        GetByVideoLessonAsync(
+            course => course.Sections.Any(section =>
+                section.Lessons.Any(lesson => lesson.VideoAssetId == assetId)),
+            cancellationToken);
+
+    public Task<Course?> GetByVideoUploadIdAsync(string uploadId, CancellationToken cancellationToken) =>
+        GetByVideoLessonAsync(
+            course => course.Sections.Any(section =>
+                section.Lessons.Any(lesson => lesson.VideoUploadId == uploadId)),
+            cancellationToken);
+
+    private async Task<Course?> GetByVideoLessonAsync(
+        Expression<Func<Course, bool>> predicate,
+        CancellationToken cancellationToken)
     {
-        var course = await dbContext.Courses
-            .Include(course => course.Sections)
-                .ThenInclude(section => section.Lessons)
-            .FirstOrDefaultAsync(
-                course => course.Sections.Any(section =>
-                    section.Lessons.Any(lesson => lesson.VideoAssetId == assetId)),
-                cancellationToken);
-
-        if (course is not null)
+        try
         {
-            RememberPersistedChildren(course);
-        }
+            var course = await dbContext.Courses
+                .Include(course => course.Sections)
+                    .ThenInclude(section => section.Lessons)
+                .FirstOrDefaultAsync(predicate, cancellationToken);
 
-        return course;
+            if (course is not null)
+            {
+                RememberPersistedChildren(course);
+            }
+
+            return course;
+        }
+        catch (DbException exception)
+        {
+            throw new TemporaryVideoStoreException(exception);
+        }
     }
 
     public void Add(Course course) => dbContext.Courses.Add(course);
@@ -69,6 +95,10 @@ internal sealed class CourseRepository(CatalogueDbContext dbContext) : ICourseRe
         catch (DbUpdateConcurrencyException)
         {
             return Result.Failure(CatalogueErrors.ConcurrencyConflict);
+        }
+        catch (DbUpdateException)
+        {
+            return Result.Failure(CatalogueErrors.TemporaryWebhookFailure);
         }
     }
 

@@ -41,11 +41,10 @@ public class CourseTests
             false).IsSuccess);
 
         var lesson = course.FindSection(sectionId)!.Lessons.First();
-        var assetId = Guid.NewGuid();
 
-        Assert.True(course.AttachVideoAsset(lesson.Id, assetId).IsSuccess);
-        Assert.True(course.MarkVideoProcessing(assetId).IsSuccess);
-        Assert.True(course.MarkVideoReady(assetId, 600, 123_456).IsSuccess);
+        Assert.True(course.AttachVideoAsset(lesson.Id, "mux-upload-1").IsSuccess);
+        Assert.True(course.MarkVideoProcessing(lesson.Id).IsSuccess);
+        Assert.True(course.MarkVideoReady(lesson.Id, "mux-asset-1", "mux-playback-1", 600, 123_456).IsSuccess);
 
         return course;
     }

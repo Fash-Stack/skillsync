@@ -25,6 +25,12 @@ services:
       Jwt__Issuer: SkillSync.Api
       Jwt__Audience: SkillSync.Api
       Jwt__SecretKey: ${JWT__SECRET_KEY:?Set JWT__SECRET_KEY in .env}
+      Video__Provider: ${VIDEO__PROVIDER:-Fake}
+      Video__TokenId: ${VIDEO__TOKEN_ID:-}
+      Video__TokenSecret: ${VIDEO__TOKEN_SECRET:-}
+      Video__WebhookSigningSecret: ${VIDEO__WEBHOOK_SIGNING_SECRET:-}
+      Video__CorsOrigin: ${VIDEO__CORS_ORIGIN:-}
+      Video__UseTestAssets: ${VIDEO__USE_TEST_ASSETS:-false}
     ports:
       - "8080:8080"
     depends_on:

@@ -100,6 +100,14 @@ internal static class CatalogueErrors
         "Catalogue.InvalidWebhookSignature",
         "The webhook signature is missing or invalid.");
 
+    public static readonly DomainError InvalidWebhookPayload = DomainError.Validation(
+        "Catalogue.InvalidWebhookPayload",
+        "The webhook payload is malformed.");
+
+    public static readonly DomainError TemporaryWebhookFailure = DomainError.Problem(
+        "Catalogue.TemporaryWebhookFailure",
+        "A temporary error occurred while processing the webhook.");
+
     public static readonly DomainError InvalidVideoFileType = DomainError.Validation(
         "Catalogue.InvalidVideoFileType",
         "The video file type must be one of the allowed values.");

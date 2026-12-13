@@ -6,14 +6,18 @@ internal enum VideoWebhookAction
 {
     None = 0,
     Ready = 1,
-    Failed = 2
+    Failed = 2,
+    AssetCreated = 3
 }
 
 internal sealed record VideoWebhookEvent(
     VideoWebhookAction Action,
-    Guid AssetId,
-    int LengthSeconds,
-    long SizeBytes);
+    Guid? LessonId,
+    string? UploadId,
+    string? AssetId,
+    string? PlaybackId,
+    int? LengthSeconds,
+    long? SizeBytes);
 
 internal interface IVideoWebhookProcessor
 {

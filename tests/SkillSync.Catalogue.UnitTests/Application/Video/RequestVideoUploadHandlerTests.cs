@@ -62,9 +62,9 @@ public class RequestVideoUploadHandlerTests
         var instructorId = Guid.NewGuid();
         var course = DraftWithVideoLesson(instructorId, out var lesson);
 
-        Assert.True(course.AttachVideoAsset(lesson.Id, Guid.NewGuid()).IsSuccess);
-        Assert.True(course.MarkVideoProcessing(lesson.VideoAssetId).IsSuccess);
-        Assert.True(course.MarkVideoReady(lesson.VideoAssetId, 600, 1).IsSuccess);
+        Assert.True(course.AttachVideoAsset(lesson.Id, "mux-upload-1").IsSuccess);
+        Assert.True(course.MarkVideoProcessing(lesson.Id).IsSuccess);
+        Assert.True(course.MarkVideoReady(lesson.Id, "mux-asset-1", "mux-playback-1", 600, 1).IsSuccess);
         Assert.True(course.Submit().IsSuccess);
 
         _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
@@ -125,10 +125,11 @@ public class RequestVideoUploadHandlerTests
             CancellationToken.None);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(lesson.Id, result.Value.AssetId);
+        Assert.Equal(FakeVideoService.UploadIdFor(lesson.Id), result.Value.UploadId);
         Assert.Contains(lesson.Id.ToString(), result.Value.UploadUrl);
         Assert.Equal(VideoStatus.Uploading, lesson.VideoStatus);
-        Assert.Equal(lesson.Id, lesson.VideoAssetId);
+        Assert.Equal(FakeVideoService.UploadIdFor(lesson.Id), lesson.VideoUploadId);
+        Assert.Null(lesson.VideoAssetId);
 
         await _repository.Received(1)
             .SaveChangesAsync(course, Arg.Any<CancellationToken>());

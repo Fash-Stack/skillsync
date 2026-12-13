@@ -34,7 +34,10 @@ internal sealed class GetFreePreviewPlayLinkHandler(
         if (lesson.VideoStatus != VideoStatus.Ready)
             return Result.Failure<FreePreviewPlayLinkResponse>(CatalogueErrors.VideoNotReady);
 
-        var link = await videoService.GetPlayLinkAsync(lesson.VideoAssetId, cancellationToken);
+        if (string.IsNullOrWhiteSpace(lesson.VideoPlaybackId))
+            return Result.Failure<FreePreviewPlayLinkResponse>(CatalogueErrors.VideoNotReady);
+
+        var link = await videoService.GetPlayLinkAsync(lesson.VideoPlaybackId, cancellationToken);
 
         if (link.IsFailure)
             return Result.Failure<FreePreviewPlayLinkResponse>(link.Error);

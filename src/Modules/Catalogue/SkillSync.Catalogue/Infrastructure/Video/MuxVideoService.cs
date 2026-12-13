@@ -1,6 +1,4 @@
 using System.Net.Http.Json;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -13,8 +11,8 @@ using SkillSync.SharedKernel.Results;
 
 namespace SkillSync.Catalogue.Infrastructure.Video;
 
-// Stub against Mux's REST API: creates a direct upload, resolves a (unsigned)
-// playback URL, deletes assets. Signed playback and full error mapping are TODO.
+// Real IDs only: the upload id comes from Mux here, the asset/playback ids
+// arrive later via webhooks. No hashing: nothing is converted to a Guid.
 internal sealed class MuxVideoService(
     HttpClient httpClient,
     IOptions<VideoOptions> options) : IVideoService
@@ -23,9 +21,15 @@ internal sealed class MuxVideoService(
 
     public async Task<Result<VideoUploadTicket>> CreateUploadAsync(Guid lessonId, CancellationToken cancellationToken)
     {
+        if (lessonId == Guid.Empty)
+            return Result.Failure<VideoUploadTicket>(CatalogueErrors.LessonNotFound);
+
         var payload = new CreateUploadRequest(
             options.Value.CorsOrigin,
-            new NewAssetSettings(["public"]));
+            new NewAssetSettings(
+                ["public"],
+                lessonId.ToString("D"),
+                options.Value.UseTestAssets ? true : null));
 
         var response = await httpClient.PostAsJsonAsync("video/v1/uploads", payload, MuxJson.Options, cancellationToken);
 
@@ -35,39 +39,37 @@ internal sealed class MuxVideoService(
         var body = await response.Content
             .ReadFromJsonAsync<UploadResponse>(MuxJson.Options, cancellationToken);
 
-        if (body?.Data is null)
+        if (string.IsNullOrWhiteSpace(body?.Data?.Id) ||
+            string.IsNullOrWhiteSpace(body.Data.Url))
+        {
             return VideoProviderFailure<VideoUploadTicket>(response);
+        }
 
-        // The upload id is stored on the lesson; the real asset id arrives
-        // later via the webhook once Mux has processed the upload.
         return Result.Success(new VideoUploadTicket(
-            ToDeterministicGuid(body.Data.Id),
+            body.Data.Id,
             new Uri(body.Data.Url)));
     }
 
-    public async Task<Result<VideoPlaybackLink>> GetPlayLinkAsync(Guid assetId, CancellationToken cancellationToken)
+    // Public playback: the link is built from the stored playback id only.
+    // The caller must check the lesson is a free preview before asking.
+    public Task<Result<VideoPlaybackLink>> GetPlayLinkAsync(string playbackId, CancellationToken cancellationToken)
     {
-        var response = await httpClient.GetAsync($"video/v1/assets/{assetId}", cancellationToken);
+        if (string.IsNullOrWhiteSpace(playbackId))
+            return Task.FromResult(Result.Failure<VideoPlaybackLink>(CatalogueErrors.VideoNotFound));
 
-        if (!response.IsSuccessStatusCode)
-            return Result.Failure<VideoPlaybackLink>(CatalogueErrors.VideoNotFound);
+        var link = new VideoPlaybackLink(
+            new Uri($"https://stream.mux.com/{Uri.EscapeDataString(playbackId.Trim())}.m3u8"),
+            PlaybackLinkLifetime);
 
-        var body = await response.Content
-            .ReadFromJsonAsync<AssetResponse>(MuxJson.Options, cancellationToken);
-
-        var playbackId = body?.Data?.PlaybackIds?.FirstOrDefault()?.Id;
-
-        if (playbackId is null)
-            return Result.Failure<VideoPlaybackLink>(CatalogueErrors.VideoNotFound);
-
-        return Result.Success(new VideoPlaybackLink(
-            new Uri($"https://stream.mux.com/{playbackId}.m3u8"),
-            PlaybackLinkLifetime));
+        return Task.FromResult(Result.Success(link));
     }
 
-    public async Task<Result<VideoAssetState>> GetAssetStatusAsync(Guid assetId, CancellationToken cancellationToken)
+    public async Task<Result<VideoAssetState>> GetAssetStatusAsync(string assetId, CancellationToken cancellationToken)
     {
-        var response = await httpClient.GetAsync($"video/v1/assets/{assetId}", cancellationToken);
+        if (string.IsNullOrWhiteSpace(assetId))
+            return Result.Failure<VideoAssetState>(CatalogueErrors.VideoNotFound);
+
+        var response = await httpClient.GetAsync($"video/v1/assets/{Uri.EscapeDataString(assetId)}", cancellationToken);
 
         if (!response.IsSuccessStatusCode)
             return Result.Failure<VideoAssetState>(CatalogueErrors.VideoNotFound);
@@ -85,34 +87,29 @@ internal sealed class MuxVideoService(
         };
 
         if (kind != VideoAssetStateKind.Ready)
-            return Result.Success(new VideoAssetState(kind, null, null));
+            return Result.Success(new VideoAssetState(kind, null, null, null));
 
         var data = body!.Data!;
 
+        // Mux does not report a reliable stored size here, so size stays null.
         return Result.Success(new VideoAssetState(
             VideoAssetStateKind.Ready,
             (int)Math.Round(data.Duration ?? 0),
-            0));
+            null,
+            data.PlaybackIds?.FirstOrDefault()?.Id));
     }
 
-    public async Task<Result> DeleteVideoAsync(Guid assetId, CancellationToken cancellationToken)
+    public async Task<Result> DeleteVideoAsync(string assetId, CancellationToken cancellationToken)
     {
-        var response = await httpClient.DeleteAsync($"video/v1/assets/{assetId}", cancellationToken);
+        if (string.IsNullOrWhiteSpace(assetId))
+            return Result.Failure(CatalogueErrors.VideoNotFound);
+
+        var response = await httpClient.DeleteAsync($"video/v1/assets/{Uri.EscapeDataString(assetId)}", cancellationToken);
 
         if (response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.NotFound)
             return Result.Success();
 
         return VideoProviderFailure(response);
-    }
-
-    internal static Guid ToDeterministicGuid(string providerId)
-    {
-        if (Guid.TryParse(providerId, out var guid))
-            return guid;
-
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(providerId));
-
-        return new Guid(hash.AsSpan(0, 16));
     }
 
     private static Result<T> VideoProviderFailure<T>(HttpResponseMessage response) where T : notnull
@@ -145,24 +142,24 @@ internal sealed class MuxVideoService(
         [property: JsonPropertyName("cors_origin")] string CorsOrigin,
         [property: JsonPropertyName("new_asset_settings")] NewAssetSettings NewAssetSettings);
 
-    private sealed record NewAssetSettings([property: JsonPropertyName("playback_policy")] string[] PlaybackPolicy);
+    private sealed record NewAssetSettings(
+        [property: JsonPropertyName("playback_policy")] string[] PlaybackPolicy,
+        [property: JsonPropertyName("passthrough")] string Passthrough,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [property: JsonPropertyName("test")] bool? Test);
 
     private sealed record UploadResponse(UploadData? Data);
 
     private sealed record UploadData(
-        [property: JsonPropertyName("id")] string Id,
-        [property: JsonPropertyName("url")] string Url);
-
-    private sealed record AssetResponse(AssetData? Data);
-
-    private sealed record AssetData(
-        [property: JsonPropertyName("playback_ids")] List<PlaybackId>? PlaybackIds);
+        [property: JsonPropertyName("id")] string? Id,
+        [property: JsonPropertyName("url")] string? Url);
 
     private sealed record AssetStatusResponse(AssetStatusData? Data);
 
     private sealed record AssetStatusData(
         [property: JsonPropertyName("status")] string? Status,
-        [property: JsonPropertyName("duration")] double? Duration);
+        [property: JsonPropertyName("duration")] double? Duration,
+        [property: JsonPropertyName("playback_ids")] List<PlaybackId>? PlaybackIds);
 
     private sealed record PlaybackId([property: JsonPropertyName("id")] string Id);
 }

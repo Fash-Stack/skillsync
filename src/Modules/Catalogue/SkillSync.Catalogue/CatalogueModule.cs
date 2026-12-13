@@ -1,12 +1,17 @@
+using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
+using System.Threading.RateLimiting;
 
 using Microsoft.EntityFrameworkCore;
 
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 using SkillSync.Catalogue.Application.Abstractions;
@@ -40,6 +45,8 @@ namespace SkillSync.Catalogue;
 
 public static class CatalogueModule
 {
+    internal const string VideoWebhookRateLimitPolicy = "catalogue-video-webhook";
+
     public static IServiceCollection AddCatalogueModule(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -145,8 +152,31 @@ public static class CatalogueModule
             throw new InvalidOperationException(
                 "Video:ProcessingTimeoutMinutes must be greater than zero.");
 
+        if (options.UseTestAssets && environment.IsProduction())
+            throw new InvalidOperationException(
+                "Video:UseTestAssets must not be enabled in production.");
+
+        services.AddRateLimiter(rateLimiter =>
+        {
+            rateLimiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+            rateLimiter.AddPolicy(
+                VideoWebhookRateLimitPolicy,
+                httpContext => RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: GetClientIp(httpContext),
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 300,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    }));
+        });
+
         var allowedFileTypes = NormalizeAllowedFileTypes(
             videoSection.GetSection(nameof(VideoOptions.AllowedFileTypes)).Get<string[]>());
+
+        services.TryAddSingleton(TimeProvider.System);
 
         services.Configure<VideoOptions>(videoSection);
         services.PostConfigure<VideoOptions>(
@@ -166,8 +196,11 @@ public static class CatalogueModule
                 break;
 
             case "Mux":
-                if (string.IsNullOrWhiteSpace(options.ApiKey))
-                    throw new InvalidOperationException("The video provider API key is missing.");
+                if (string.IsNullOrWhiteSpace(options.TokenId))
+                    throw new InvalidOperationException("Video:TokenId is missing.");
+
+                if (string.IsNullOrWhiteSpace(options.TokenSecret))
+                    throw new InvalidOperationException("Video:TokenSecret is missing.");
 
                 if (string.IsNullOrWhiteSpace(options.WebhookSigningSecret))
                     throw new InvalidOperationException("The video webhook signing secret is missing.");
@@ -175,11 +208,15 @@ public static class CatalogueModule
                 if (string.IsNullOrWhiteSpace(options.CorsOrigin))
                     throw new InvalidOperationException("Video:CorsOrigin is missing.");
 
+                var basicToken = Convert.ToBase64String(
+                    Encoding.UTF8.GetBytes($"{options.TokenId.Trim()}:{options.TokenSecret.Trim()}"));
+
                 services.AddHttpClient<IVideoService, MuxVideoService>(client =>
                 {
                     client.BaseAddress = new Uri("https://api.mux.com/");
+                    client.Timeout = TimeSpan.FromSeconds(15);
                     client.DefaultRequestHeaders.Authorization =
-                        new AuthenticationHeaderValue("Basic", options.ApiKey);
+                        new AuthenticationHeaderValue("Basic", basicToken);
                 });
 
                 services.AddScoped<IVideoWebhookProcessor, MuxWebhookProcessor>();
@@ -191,6 +228,16 @@ public static class CatalogueModule
                 throw new InvalidOperationException(
                     $"Unknown video provider '{options.Provider}'.");
         }
+    }
+
+    private static string GetClientIp(HttpContext httpContext)
+    {
+        var cloudflareAddress = httpContext.Request.Headers["CF-Connecting-IP"].ToString();
+
+        if (IPAddress.TryParse(cloudflareAddress, out var address))
+            return address.ToString();
+
+        return httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
     }
 
     private static string[] NormalizeAllowedFileTypes(string[]? configured)

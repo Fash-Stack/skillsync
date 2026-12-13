@@ -26,9 +26,9 @@ public class VideoReconciliationProcessorTests
     public async Task ProcessCourses_WhenProviderReportsReady_MarksVideoReadyAndSaves()
     {
         var course = CreateProcessingCourse(out var lesson);
-        _videoService.Status = new Func<Guid, Task<Result<VideoAssetState>>>(
+        _videoService.Status = new Func<string, Task<Result<VideoAssetState>>>(
             _ => Task.FromResult(Result.Success(new VideoAssetState(
-                VideoAssetStateKind.Ready, 90, 4096))));
+                VideoAssetStateKind.Ready, 90, null, "mux-playback-1"))));
 
         var processor = CreateProcessor();
 
@@ -36,7 +36,8 @@ public class VideoReconciliationProcessorTests
 
         Assert.Equal(VideoStatus.Ready, lesson.VideoStatus);
         Assert.Equal(90, lesson.VideoLengthSeconds);
-        Assert.Equal(4096, lesson.VideoSizeBytes);
+        Assert.Null(lesson.VideoSizeBytes);
+        Assert.Equal("mux-playback-1", lesson.VideoPlaybackId);
 
         await _repository.Received(1)
             .SaveChangesAsync(course, Arg.Any<CancellationToken>());
@@ -46,9 +47,9 @@ public class VideoReconciliationProcessorTests
     public async Task ProcessCourses_WhenProviderStillProcessing_LeavesVideoInProcessing()
     {
         var course = CreateProcessingCourse(out var lesson);
-        _videoService.Status = new Func<Guid, Task<Result<VideoAssetState>>>(
+        _videoService.Status = new Func<string, Task<Result<VideoAssetState>>>(
             _ => Task.FromResult(Result.Success(new VideoAssetState(
-                VideoAssetStateKind.Processing, null, null))));
+                VideoAssetStateKind.Processing, null, null, null))));
 
         var processor = CreateProcessor();
 
@@ -64,9 +65,9 @@ public class VideoReconciliationProcessorTests
     public async Task ProcessCourses_WhenProviderReportsFailed_MarksVideoFailedAndSaves()
     {
         var course = CreateProcessingCourse(out var lesson);
-        _videoService.Status = new Func<Guid, Task<Result<VideoAssetState>>>(
+        _videoService.Status = new Func<string, Task<Result<VideoAssetState>>>(
             _ => Task.FromResult(Result.Success(new VideoAssetState(
-                VideoAssetStateKind.Failed, null, null))));
+                VideoAssetStateKind.Failed, null, null, null))));
 
         var processor = CreateProcessor();
 
@@ -109,10 +110,8 @@ public class VideoReconciliationProcessorTests
 
         lesson = course.Sections.First().Lessons.First();
 
-        var assetId = Guid.NewGuid();
-
-        Assert.True(course.AttachVideoAsset(lesson.Id, assetId).IsSuccess);
-        Assert.True(course.MarkVideoProcessing(assetId).IsSuccess);
+        Assert.True(course.AttachVideoAsset(lesson.Id, "mux-upload-1").IsSuccess);
+        Assert.True(course.ApplyVideoAssetCreated(lesson.Id, "mux-asset-1", null).IsSuccess);
 
         return course;
     }
@@ -126,20 +125,20 @@ public class VideoReconciliationProcessorTests
 
     private sealed class StubVideoService : IVideoService
     {
-        public Func<Guid, Task<Result<VideoAssetState>>> Status { get; set; } =
+        public Func<string, Task<Result<VideoAssetState>>> Status { get; set; } =
             _ => Task.FromResult(Result.Success(new VideoAssetState(
-                VideoAssetStateKind.Ready, null, null)));
+                VideoAssetStateKind.Ready, null, null, null)));
 
         public Task<Result<VideoUploadTicket>> CreateUploadAsync(Guid lessonId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
-        public Task<Result<VideoPlaybackLink>> GetPlayLinkAsync(Guid assetId, CancellationToken cancellationToken) =>
+        public Task<Result<VideoPlaybackLink>> GetPlayLinkAsync(string playbackId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
-        public Task<Result<VideoAssetState>> GetAssetStatusAsync(Guid assetId, CancellationToken cancellationToken) =>
+        public Task<Result<VideoAssetState>> GetAssetStatusAsync(string assetId, CancellationToken cancellationToken) =>
             Status(assetId);
 
-        public Task<Result> DeleteVideoAsync(Guid assetId, CancellationToken cancellationToken) =>
+        public Task<Result> DeleteVideoAsync(string assetId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
     }
 }

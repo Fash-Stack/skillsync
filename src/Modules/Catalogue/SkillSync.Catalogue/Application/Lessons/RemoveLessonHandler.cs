@@ -24,7 +24,7 @@ internal sealed class RemoveLessonHandler(
             return Result.Failure(CatalogueErrors.NotCourseOwner);
 
         var lesson = course.FindLesson(command.LessonId);
-        var assetId = lesson?.VideoAssetId ?? Guid.Empty;
+        var assetId = lesson?.VideoAssetId;
 
         var result = course.RemoveLesson(command.SectionId, command.LessonId);
 
@@ -36,7 +36,7 @@ internal sealed class RemoveLessonHandler(
         if (saveResult.IsFailure)
             return saveResult;
 
-        if (assetId != Guid.Empty)
+        if (!string.IsNullOrWhiteSpace(assetId))
             await videoService.DeleteVideoAsync(assetId, cancellationToken);
 
         return Result.Success();

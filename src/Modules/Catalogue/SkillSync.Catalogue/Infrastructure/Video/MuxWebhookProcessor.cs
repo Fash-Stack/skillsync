@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using SkillSync.Catalogue.Application.Abstractions;
@@ -10,8 +11,15 @@ using SkillSync.SharedKernel.Results;
 namespace SkillSync.Catalogue.Infrastructure.Video;
 
 internal sealed class MuxWebhookProcessor(
-    IOptions<VideoOptions> options) : IVideoWebhookProcessor
+    IOptions<VideoOptions> options,
+    ILogger<MuxWebhookProcessor> logger,
+    TimeProvider timeProvider) : IVideoWebhookProcessor
 {
+    private static readonly Action<ILogger, long, Exception?> StaleTimestamp = LoggerMessage.Define<long>(
+        LogLevel.Warning,
+        new EventId(1, "MuxWebhookStaleTimestamp"),
+        "Mux webhook signature is valid but timestamp is {AgeSeconds}s old; accepting because Mux retry re-signing is not documented.");
+
     public Task<Result<VideoWebhookEvent>> ProcessAsync(
         string signatureHeader,
         string body,
@@ -19,6 +27,8 @@ internal sealed class MuxWebhookProcessor(
     {
         if (!MuxWebhookSignatureVerifier.Verify(signatureHeader, body, options.Value.WebhookSigningSecret))
             return Task.FromResult(Result.Failure<VideoWebhookEvent>(CatalogueErrors.InvalidWebhookSignature));
+
+        WarnIfStale(signatureHeader);
 
         MuxWebhookPayload? payload;
 
@@ -28,29 +38,66 @@ internal sealed class MuxWebhookProcessor(
         }
         catch (JsonException)
         {
-            payload = null;
+            return Task.FromResult(Result.Failure<VideoWebhookEvent>(CatalogueErrors.InvalidWebhookPayload));
         }
 
-        if (payload?.Type is null || payload.Data?.Id is null)
-            return Task.FromResult(Result.Success(new VideoWebhookEvent(VideoWebhookAction.None, Guid.Empty, 0, 0)));
+        if (payload?.Type is null || payload.Data is null)
+            return Task.FromResult(Result.Failure<VideoWebhookEvent>(CatalogueErrors.InvalidWebhookPayload));
+
+        var data = payload.Data;
+        var lessonId = Guid.TryParse(data.Passthrough, out var parsed) ? parsed : (Guid?)null;
+        var playbackId = data.PlaybackIds?.FirstOrDefault()?.Id;
 
         VideoWebhookEvent @event = payload.Type switch
         {
-            // Mux does not expose the stored asset size in webhook payloads.
+            "video.upload.asset_created" => new VideoWebhookEvent(
+                VideoWebhookAction.AssetCreated,
+                lessonId,
+                data.Id,
+                data.AssetId,
+                playbackId,
+                null,
+                null),
+            // Mux does not expose a reliable stored size here, so size stays null.
             "video.asset.ready" => new VideoWebhookEvent(
                 VideoWebhookAction.Ready,
-                MuxVideoService.ToDeterministicGuid(payload.Data.Id),
-                (int)Math.Round(payload.Data.Duration ?? 0),
-                0),
+                lessonId,
+                null,
+                data.Id,
+                playbackId,
+                (int)Math.Round(data.Duration ?? 0),
+                null),
             "video.asset.errored" => new VideoWebhookEvent(
                 VideoWebhookAction.Failed,
-                MuxVideoService.ToDeterministicGuid(payload.Data.Id),
-                0,
-                0),
-            _ => new VideoWebhookEvent(VideoWebhookAction.None, Guid.Empty, 0, 0)
+                lessonId,
+                null,
+                data.Id,
+                playbackId,
+                null,
+                null),
+            "video.upload.errored" => new VideoWebhookEvent(
+                VideoWebhookAction.Failed,
+                lessonId,
+                data.Id,
+                data.AssetId,
+                null,
+                null,
+                null),
+            _ => new VideoWebhookEvent(VideoWebhookAction.None, null, null, null, null, null, null)
         };
 
         return Task.FromResult(Result.Success(@event));
+    }
+
+    private void WarnIfStale(string signatureHeader)
+    {
+        if (!MuxWebhookSignatureVerifier.TryGetTimestamp(signatureHeader, out var unixSeconds))
+            return;
+
+        var age = timeProvider.GetUtcNow() - DateTimeOffset.FromUnixTimeSeconds(unixSeconds);
+
+        if (age > MuxWebhookSignatureVerifier.TimestampTolerance)
+            StaleTimestamp(logger, (long)age.TotalSeconds, null);
     }
 
     private static class MuxJson
@@ -65,5 +112,10 @@ internal sealed class MuxWebhookProcessor(
 
     private sealed record MuxWebhookData(
         string? Id,
-        double? Duration);
+        string? AssetId,
+        string? Passthrough,
+        double? Duration,
+        List<MuxPlaybackId>? PlaybackIds);
+
+    private sealed record MuxPlaybackId(string? Id);
 }

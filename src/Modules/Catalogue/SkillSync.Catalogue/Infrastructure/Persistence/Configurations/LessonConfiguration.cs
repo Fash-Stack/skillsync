@@ -34,7 +34,14 @@ internal sealed class LessonConfiguration : IEntityTypeConfiguration<Lesson>
         builder.Property(lesson => lesson.Position)
             .IsRequired();
 
-        builder.Property(lesson => lesson.VideoAssetId);
+        builder.Property(lesson => lesson.VideoUploadId)
+            .HasMaxLength(128);
+
+        builder.Property(lesson => lesson.VideoAssetId)
+            .HasMaxLength(128);
+
+        builder.Property(lesson => lesson.VideoPlaybackId)
+            .HasMaxLength(128);
 
         builder.Property(lesson => lesson.VideoStatus)
             .IsRequired();

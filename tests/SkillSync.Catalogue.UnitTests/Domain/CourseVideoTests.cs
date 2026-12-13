@@ -72,19 +72,19 @@ public class CourseVideoTests
         var course = Draft();
         var section = course.Sections.First();
         var lessonId = section.Lessons.First().Id;
-        var assetId = Guid.NewGuid();
+        var uploadId = "mux-upload-1";
 
-        var result = course.AttachVideoAsset(lessonId, assetId);
+        var result = course.AttachVideoAsset(lessonId, uploadId);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(VideoStatus.Uploading, section.Lessons.First().VideoStatus);
-        Assert.Equal(assetId, section.Lessons.First().VideoAssetId);
+        Assert.Equal(uploadId, section.Lessons.First().VideoUploadId);
     }
 
     [Fact]
     public void AttachVideoAsset_WhenLessonMissing_ReturnsLessonNotFound()
     {
-        var result = Draft().AttachVideoAsset(Guid.NewGuid(), Guid.NewGuid());
+        var result = Draft().AttachVideoAsset(Guid.NewGuid(), "mux-upload-1");
 
         Assert.True(result.IsFailure);
         Assert.Equal(CatalogueErrors.LessonNotFound, result.Error);
@@ -96,7 +96,7 @@ public class CourseVideoTests
         var course = DraftWithNonVideoLesson();
         var lessonId = course.Sections.First().Lessons.First().Id;
 
-        var result = course.AttachVideoAsset(lessonId, Guid.NewGuid());
+        var result = course.AttachVideoAsset(lessonId, "mux-upload-1");
 
         Assert.True(result.IsFailure);
         Assert.Equal(CatalogueErrors.LessonNotVideo, result.Error);
@@ -107,26 +107,26 @@ public class CourseVideoTests
     {
         var course = Draft();
         var lesson = course.Sections.First().Lessons.First();
-        Assert.True(course.AttachVideoAsset(lesson.Id, Guid.NewGuid()).IsSuccess);
-        Assert.True(course.MarkVideoProcessing(lesson.VideoAssetId).IsSuccess);
-        Assert.True(course.MarkVideoReady(lesson.VideoAssetId, 600, 1).IsSuccess);
+        Assert.True(course.AttachVideoAsset(lesson.Id, "mux-upload-1").IsSuccess);
+        Assert.True(course.MarkVideoProcessing(lesson.Id).IsSuccess);
+        Assert.True(course.MarkVideoReady(lesson.Id, "mux-asset-1", "mux-playback-1", 600, 1).IsSuccess);
         Assert.True(course.Submit().IsSuccess);
 
-        var result = course.AttachVideoAsset(lesson.Id, Guid.NewGuid());
+        var result = course.AttachVideoAsset(lesson.Id, "mux-upload-1");
 
         Assert.True(result.IsFailure);
         Assert.Equal(CatalogueErrors.CourseNotEditable, result.Error);
     }
 
-    // MarkVideo* by asset id
+    // MarkVideo* by lesson id
 
     [Fact]
-    public void MarkVideoProcessing_WhenUnknownAsset_ReturnsVideoNotFound()
+    public void MarkVideoProcessing_WhenUnknownLesson_ReturnsLessonNotFound()
     {
         var result = Draft().MarkVideoProcessing(Guid.NewGuid());
 
         Assert.True(result.IsFailure);
-        Assert.Equal(CatalogueErrors.VideoNotFound, result.Error);
+        Assert.Equal(CatalogueErrors.LessonNotFound, result.Error);
     }
 
     [Fact]
@@ -149,12 +149,12 @@ public class CourseVideoTests
     {
         var course = Draft();
         var lessonId = course.Sections.First().Lessons.First().Id;
-        var assetId = Guid.NewGuid();
+        var uploadId = "mux-upload-1";
 
-        Assert.True(course.AttachVideoAsset(lessonId, assetId).IsSuccess);
-        Assert.True(course.MarkVideoProcessing(assetId).IsSuccess);
+        Assert.True(course.AttachVideoAsset(lessonId, uploadId).IsSuccess);
+        Assert.True(course.MarkVideoProcessing(lessonId).IsSuccess);
 
-        var result = course.MarkVideoFailed(assetId);
+        var result = course.MarkVideoFailed(lessonId);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(VideoStatus.Failed, course.Sections.First().Lessons.First().VideoStatus);
@@ -179,7 +179,7 @@ public class CourseVideoTests
     {
         var course = Draft();
         var lessonId = course.Sections.First().Lessons.First().Id;
-        Assert.True(course.AttachVideoAsset(lessonId, Guid.NewGuid()).IsSuccess);
+        Assert.True(course.AttachVideoAsset(lessonId, "mux-upload-1").IsSuccess);
 
         var result = course.Submit();
 
@@ -192,9 +192,9 @@ public class CourseVideoTests
     {
         var course = Draft();
         var lessonId = course.Sections.First().Lessons.First().Id;
-        var assetId = Guid.NewGuid();
-        Assert.True(course.AttachVideoAsset(lessonId, assetId).IsSuccess);
-        Assert.True(course.MarkVideoProcessing(assetId).IsSuccess);
+        var uploadId = "mux-upload-1";
+        Assert.True(course.AttachVideoAsset(lessonId, uploadId).IsSuccess);
+        Assert.True(course.MarkVideoProcessing(lessonId).IsSuccess);
 
         var result = course.Submit();
 
@@ -207,10 +207,10 @@ public class CourseVideoTests
     {
         var course = Draft();
         var lessonId = course.Sections.First().Lessons.First().Id;
-        var assetId = Guid.NewGuid();
-        Assert.True(course.AttachVideoAsset(lessonId, assetId).IsSuccess);
-        Assert.True(course.MarkVideoProcessing(assetId).IsSuccess);
-        Assert.True(course.MarkVideoFailed(assetId).IsSuccess);
+        var uploadId = "mux-upload-1";
+        Assert.True(course.AttachVideoAsset(lessonId, uploadId).IsSuccess);
+        Assert.True(course.MarkVideoProcessing(lessonId).IsSuccess);
+        Assert.True(course.MarkVideoFailed(lessonId).IsSuccess);
 
         var result = course.Submit();
 

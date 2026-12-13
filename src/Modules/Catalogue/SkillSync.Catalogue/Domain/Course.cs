@@ -326,7 +326,7 @@ internal sealed class Course
         return Result.Success();
     }
 
-    public Result AttachVideoAsset(Guid lessonId, Guid assetId)
+    public Result AttachVideoAsset(Guid lessonId, string uploadId)
     {
         var guard = EnsureDraft();
 
@@ -341,28 +341,42 @@ internal sealed class Course
         if (lesson.Type != LessonTypes.Video)
             return Result.Failure(CatalogueErrors.LessonNotVideo);
 
-        return lesson.StartUpload(assetId);
+        return lesson.StartUpload(uploadId);
     }
 
-    public Result MarkVideoProcessing(Guid assetId) =>
-        FindLessonByVideoAsset(assetId) is { } lesson
+    public Result ApplyVideoAssetCreated(Guid lessonId, string assetId, string? playbackId) =>
+        FindLesson(lessonId) is { } lesson
+            ? lesson.AssignAsset(assetId, playbackId)
+            : Result.Failure(CatalogueErrors.LessonNotFound);
+
+    public Result MarkVideoProcessing(Guid lessonId) =>
+        FindLesson(lessonId) is { } lesson
             ? lesson.MarkProcessing()
-            : Result.Failure(CatalogueErrors.VideoNotFound);
+            : Result.Failure(CatalogueErrors.LessonNotFound);
 
-    public Result MarkVideoReady(Guid assetId, int lengthSeconds, long sizeBytes) =>
-        FindLessonByVideoAsset(assetId) is { } lesson
-            ? lesson.MarkReady(lengthSeconds, sizeBytes)
-            : Result.Failure(CatalogueErrors.VideoNotFound);
+    public Result MarkVideoReady(Guid lessonId, string? assetId, string? playbackId, int? lengthSeconds, long? sizeBytes) =>
+        FindLesson(lessonId) is { } lesson
+            ? lesson.MarkReady(assetId, playbackId, lengthSeconds, sizeBytes)
+            : Result.Failure(CatalogueErrors.LessonNotFound);
 
-    public Result MarkVideoFailed(Guid assetId) =>
-        FindLessonByVideoAsset(assetId) is { } lesson
+    public Result MarkVideoFailed(Guid lessonId) =>
+        FindLesson(lessonId) is { } lesson
             ? lesson.MarkFailed()
-            : Result.Failure(CatalogueErrors.VideoNotFound);
+            : Result.Failure(CatalogueErrors.LessonNotFound);
 
     public void ClearDomainEvents() => _domainEvents.Clear();
 
-    public Lesson? FindLessonByVideoAsset(Guid assetId) =>
-        _sections.SelectMany(section => section.Lessons).FirstOrDefault(lesson => lesson.VideoAssetId == assetId);
+    public Lesson? FindLessonByVideoAsset(string? assetId) =>
+        string.IsNullOrWhiteSpace(assetId)
+            ? null
+            : _sections.SelectMany(section => section.Lessons)
+                .FirstOrDefault(lesson => lesson.VideoAssetId == assetId);
+
+    public Lesson? FindLessonByVideoUpload(string? uploadId) =>
+        string.IsNullOrWhiteSpace(uploadId)
+            ? null
+            : _sections.SelectMany(section => section.Lessons)
+                .FirstOrDefault(lesson => lesson.VideoUploadId == uploadId);
 
     public Result EnsureDraft()
     {

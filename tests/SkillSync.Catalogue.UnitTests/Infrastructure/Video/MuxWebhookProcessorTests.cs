@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using SkillSync.Catalogue.Application.Abstractions;
@@ -14,12 +15,13 @@ namespace SkillSync.Catalogue.UnitTests.Infrastructure.Video;
 public class MuxWebhookProcessorTests
 {
     private const string Secret = "0123456789abcdef";
+    private const string Timestamp = "1234567890";
 
     [Fact]
     public void Verify_WithValidSignature_ReturnsTrue()
     {
         var body = "{}";
-        var header = $"t=1234567890,v1={Sign(body)}";
+        var header = $"t={Timestamp},v1={Sign(body)}";
 
         var result = MuxWebhookSignatureVerifier.Verify(header, body, Secret);
 
@@ -29,7 +31,7 @@ public class MuxWebhookProcessorTests
     [Fact]
     public void Verify_WithWrongSignature_ReturnsFalse()
     {
-        var header = $"t=1234567890,v1={Convert.ToHexString(new byte[] { 1, 2, 3 })}";
+        var header = $"t={Timestamp},v1={Convert.ToHexString(new byte[] { 1, 2, 3 })}";
 
         var result = MuxWebhookSignatureVerifier.Verify(header, "{}", Secret);
 
@@ -67,30 +69,105 @@ public class MuxWebhookProcessorTests
     }
 
     [Fact]
-    public async Task ProcessAsync_WithValidSignatureAndReadyEvent_ReturnsReadyEvent()
+    public async Task ProcessAsync_WithValidSignatureAndReadyEvent_ReturnsReadyEventWithRealIds()
     {
-        var body = """{"type":"video.asset.ready","data":{"id":"abc123","duration":12.5}}""";
+        var lessonId = Guid.NewGuid();
+        var body = $$$"""{"type":"video.asset.ready","data":{"id":"asset123","passthrough":"{{{lessonId}}}","duration":12.5,"playback_ids":[{"id":"playback123","policy":"public"}]}}""";
         var processor = CreateProcessor();
 
-        var result = await processor.ProcessAsync(
-            $"t=1234567890,v1={Sign(body)}",
-            body,
-            CancellationToken.None);
+        var result = await processor.ProcessAsync(HeaderFor(body), body, CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         var @event = result.Value;
         Assert.Equal(VideoWebhookAction.Ready, @event.Action);
-        Assert.NotEqual(Guid.Empty, @event.AssetId);
+        Assert.Equal(lessonId, @event.LessonId);
+        Assert.Equal("asset123", @event.AssetId);
+        Assert.Equal("playback123", @event.PlaybackId);
         Assert.Equal(12, @event.LengthSeconds);
+        Assert.Null(@event.SizeBytes);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_WithAssetCreatedEvent_ReturnsAssetCreatedWithUploadAndAssetIds()
+    {
+        var lessonId = Guid.NewGuid();
+        var body = $$$"""{"type":"video.upload.asset_created","data":{"id":"upload123","asset_id":"asset123","passthrough":"{{{lessonId}}}"}}""";
+        var processor = CreateProcessor();
+
+        var result = await processor.ProcessAsync(HeaderFor(body), body, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(VideoWebhookAction.AssetCreated, result.Value.Action);
+        Assert.Equal(lessonId, result.Value.LessonId);
+        Assert.Equal("upload123", result.Value.UploadId);
+        Assert.Equal("asset123", result.Value.AssetId);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_WithAssetErroredEvent_ReturnsFailedEvent()
+    {
+        var lessonId = Guid.NewGuid();
+        var body = $$$"""{"type":"video.asset.errored","data":{"id":"asset123","passthrough":"{{{lessonId}}}"}}""";
+        var processor = CreateProcessor();
+
+        var result = await processor.ProcessAsync(HeaderFor(body), body, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(VideoWebhookAction.Failed, result.Value.Action);
+        Assert.Equal("asset123", result.Value.AssetId);
+        Assert.Equal(lessonId, result.Value.LessonId);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_WithUnknownEvent_ReturnsNone()
+    {
+        var body = """{"type":"video.asset.created","data":{"id":"asset123"}}""";
+        var processor = CreateProcessor();
+
+        var result = await processor.ProcessAsync(HeaderFor(body), body, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(VideoWebhookAction.None, result.Value.Action);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_WithMalformedPayload_ReturnsInvalidWebhookPayload()
+    {
+        var body = "not-json";
+        var processor = CreateProcessor();
+
+        var result = await processor.ProcessAsync(HeaderFor(body), body, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.InvalidWebhookPayload, result.Error);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_WithStaleButValidlySignedEvent_StillAccepts()
+    {
+        // Mux retries for 24h and its docs do not say retries are re-signed,
+        // so a valid HMAC is accepted even when the timestamp is old.
+        var body = """{"type":"video.asset.errored","data":{"id":"asset123"}}""";
+        var processor = CreateProcessor();
+
+        var result = await processor.ProcessAsync(HeaderFor(body), body, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(VideoWebhookAction.Failed, result.Value.Action);
     }
 
     private static MuxWebhookProcessor CreateProcessor() =>
-        new(Options.Create(new VideoOptions { WebhookSigningSecret = Secret }));
+        new(
+            Options.Create(new VideoOptions { WebhookSigningSecret = Secret }),
+            NullLogger<MuxWebhookProcessor>.Instance,
+            TimeProvider.System);
+
+    private static string HeaderFor(string body) => $"t={Timestamp},v1={Sign(body)}";
 
     private static string Sign(string body)
     {
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(Secret));
-        var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes($"1234567890.{body}"));
+        var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes($"{Timestamp}.{body}"));
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 }
