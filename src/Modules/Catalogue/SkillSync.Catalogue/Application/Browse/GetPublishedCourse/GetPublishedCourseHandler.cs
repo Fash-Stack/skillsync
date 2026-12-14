@@ -25,7 +25,10 @@ internal sealed class GetPublishedCourseHandler(
         var includeReturnedReason =
             query.ViewerId is { } viewerId && course.IsOwnedBy(viewerId);
 
-        return Result.Success(Map(course, includeReturnedReason));
+        var includeVideoFields =
+            includeReturnedReason || query.ViewerIsAdmin;
+
+        return Result.Success(Map(course, includeReturnedReason, includeVideoFields));
     }
 
     private static bool CanViewUnpublished(Course course, GetPublishedCourseQuery query)
@@ -38,7 +41,8 @@ internal sealed class GetPublishedCourseHandler(
 
     private static CourseDetailResponse Map(
         Course course,
-        bool includeReturnedReason) =>
+        bool includeReturnedReason,
+        bool includeVideoFields) =>
         new(
             course.Id,
             course.InstructorId,
@@ -66,8 +70,22 @@ internal sealed class GetPublishedCourseHandler(
                             lesson.ContentLink,
                             lesson.DurationMinutes,
                             lesson.FreePreview,
-                            lesson.Position))
+                            lesson.Position,
+                            VideoStatusOf(lesson, includeVideoFields),
+                            includeVideoFields && lesson.Type == LessonTypes.Video
+                                ? lesson.VideoLengthSeconds
+                                : null,
+                            includeVideoFields &&
+                            lesson.Type == LessonTypes.Video &&
+                            lesson.VideoStatus == VideoStatus.Failed
+                                ? "Video processing failed."
+                                : null))
                         .ToList()))
                 .ToList(),
             includeReturnedReason ? course.ReturnedReason : null);
+
+    private static string? VideoStatusOf(Lesson lesson, bool includeVideoFields) =>
+        !includeVideoFields || lesson.Type != LessonTypes.Video
+            ? null
+            : lesson.VideoStatus.ToString();
 }

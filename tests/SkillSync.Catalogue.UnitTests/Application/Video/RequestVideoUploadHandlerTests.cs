@@ -169,6 +169,28 @@ public class RequestVideoUploadHandlerTests
         Assert.Equal(CatalogueErrors.VideoFileTooLarge, result.Error);
     }
 
+    [Fact]
+    public async Task Handle_WhenVideoPreviouslyFailed_OwnerCanRequestNewUploadLink()
+    {
+        var instructorId = Guid.NewGuid();
+        var course = DraftWithVideoLesson(instructorId, out var lesson);
+
+        Assert.True(course.AttachVideoAsset(lesson.Id, "mux-upload-old").IsSuccess);
+        Assert.True(course.MarkVideoFailed(lesson.Id).IsSuccess);
+        Assert.Equal(VideoStatus.Failed, lesson.VideoStatus);
+
+        _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new RequestVideoUploadCommand(course.Id, lesson.Id, instructorId, "video/mp4", 1000),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(VideoStatus.Uploading, lesson.VideoStatus);
+        Assert.Equal(FakeVideoService.UploadIdFor(lesson.Id), lesson.VideoUploadId);
+        Assert.Null(lesson.VideoAssetId);
+    }
+
     private static Course DraftWithVideoLesson(Guid instructorId, out Lesson lesson)
     {
         var course = Course.Create(

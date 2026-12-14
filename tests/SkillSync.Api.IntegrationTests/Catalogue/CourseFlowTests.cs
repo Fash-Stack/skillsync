@@ -260,6 +260,74 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, restore.StatusCode);
     }
 
+    [Fact]
+    public async Task Draft_course_owner_and_admin_see_video_status_anonymous_gets_404_and_response_is_not_cached()
+    {
+        var instructor = await GetSharedInstructorAsync();
+        var admin = await GetSharedAdminAsync();
+
+        var courseId = await CreateDraftCourseAsync(instructor);
+
+        var update = await instructor.PutAsJsonAsync(
+            $"/courses/{courseId}",
+            new UpdateCourseDetailsRequest(
+                "Test Course",
+                "A short description",
+                1000,
+                "USD",
+                "Beginner",
+                "English"));
+        Assert.Equal(HttpStatusCode.NoContent, update.StatusCode);
+
+        var sectionResponse = await instructor.PostAsJsonAsync(
+            $"/courses/{courseId}/sections",
+            new AddSectionRequest("Section 1", null));
+        Assert.Equal(HttpStatusCode.OK, sectionResponse.StatusCode);
+        var section = await sectionResponse.Content.ReadFromJsonAsync<AddSectionResponse>();
+
+        var lessonResponse = await instructor.PostAsJsonAsync(
+            $"/courses/{courseId}/sections/{section!.SectionId}/lessons",
+            new AddLessonRequest(
+                "Lesson 1",
+                "Video",
+                "https://example.com/lesson",
+                10,
+                false,
+                null));
+        Assert.Equal(HttpStatusCode.OK, lessonResponse.StatusCode);
+        var lesson = await lessonResponse.Content.ReadFromJsonAsync<AddLessonResponse>();
+        Assert.NotNull(lesson);
+
+        var uploadResponse = await instructor.PostAsJsonAsync(
+            $"/courses/{courseId}/lessons/{lesson!.LessonId}/video/upload-link",
+            new UploadLinkRequest("video/mp4", 1000));
+        Assert.Equal(HttpStatusCode.OK, uploadResponse.StatusCode);
+        var upload = await uploadResponse.Content.ReadFromJsonAsync<UploadLinkResponse>();
+        Assert.NotNull(upload);
+
+        var ownerDetail = await instructor.GetAsync($"/courses/{courseId}");
+        Assert.Equal(HttpStatusCode.OK, ownerDetail.StatusCode);
+        Assert.Contains("no-store", ownerDetail.Headers.CacheControl?.ToString(), StringComparison.OrdinalIgnoreCase);
+
+        var ownerBody = await ownerDetail.Content.ReadAsStringAsync();
+        Assert.Contains("\"videoStatus\":\"Uploading\"", ownerBody, StringComparison.Ordinal);
+        Assert.Contains("\"durationSeconds\":null", ownerBody, StringComparison.Ordinal);
+        Assert.Contains("\"failureReason\":null", ownerBody, StringComparison.Ordinal);
+        Assert.DoesNotContain(upload!.UploadId, ownerBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("videoAssetId", ownerBody, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("videoUploadId", ownerBody, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("playback", ownerBody, StringComparison.OrdinalIgnoreCase);
+
+        var adminDetail = await admin.GetAsync($"/courses/{courseId}");
+        Assert.Equal(HttpStatusCode.OK, adminDetail.StatusCode);
+        var adminBody = await adminDetail.Content.ReadAsStringAsync();
+        Assert.Contains("\"videoStatus\":\"Uploading\"", adminBody, StringComparison.Ordinal);
+
+        var anonymous = factory.CreateClient();
+        var anonymousDetail = await anonymous.GetAsync($"/courses/{courseId}");
+        Assert.Equal(HttpStatusCode.NotFound, anonymousDetail.StatusCode);
+    }
+
     private async Task<HttpClient> CreateUserClientAsync(string role)
     {
         var client = factory.CreateClient();
@@ -403,6 +471,12 @@ public class CourseFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
         int? Position);
 
     private sealed record ReturnCourseRequest(string Reason);
+
+    private sealed record AddLessonResponse(Guid LessonId);
+
+    private sealed record UploadLinkRequest(string FileType, long FileSizeBytes);
+
+    private sealed record UploadLinkResponse(string UploadId, string UploadUrl);
 
     private sealed record CourseListResponse(
         IReadOnlyCollection<CourseListItem> Items,

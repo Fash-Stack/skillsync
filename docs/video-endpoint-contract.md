@@ -21,17 +21,38 @@ message (see `ResultExtensions`).
   `404` course/lesson not found or lesson is not a video lesson,
   `409` course not Draft or video already uploading/processing/ready.
 
-## 2. Lesson video status (for the upload UI) — NOT AVAILABLE YET
+## 2. Lesson video status (for the upload UI)
 
-Honest gap: no response exposes the lesson video status today
-(`CourseLessonResponse` has no video fields), so the UI cannot poll
-`Uploading/Processing/Ready/Failed` yet. Before building the upload
-UI, the backend should add `videoStatus` to the owner-facing course
-detail response (or a dedicated
-`GET /courses/{courseId}/lessons/{lessonId}/video/status` for the
-owning instructor). Possible values once added: `None`, `Uploading`,
-`Processing`, `Ready`, `Failed`. Never expect `Ready` to go
-backwards. `Failed` allows a new upload link (step 1) to restart.
+Status is part of the existing course detail response:
+`GET /courses/{courseId}`. Access rules are listed below.
+
+Each lesson now also has:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `videoStatus` | string or null | `None`, `Uploading`, `Processing`, `Ready`, `Failed`. Video lesson with no upload yet = `None`. Non-video lesson = `null` |
+| `durationSeconds` | number or null | Video length in seconds. Set when Ready |
+| `failureReason` | string or null | Only when `Failed`: `"Video processing failed."` |
+
+Access rules:
+
+- Only the course **owner** and **Admin** see real values.
+- Everyone else (anonymous, student, other instructor): all three
+  fields are `null`.
+- The response never contains asset, upload, or playback IDs.
+- Owner/Admin can read a **Draft** course detail (editor flow).
+  Anonymous gets `404` for a draft.
+- The endpoint sends `Cache-Control: no-store`. Never cache this
+  response in the browser/app cache.
+
+UI polling note:
+
+- Poll `GET /courses/{courseId}` **every 5 seconds only while** a
+  lesson is `Uploading` or `Processing`.
+- Stop polling when the lesson is `Ready`, `Failed`, or `None`.
+- Never expect `Ready` to go backwards.
+- After `Failed`, the owner can request a new upload link (step 1)
+  to restart.
 
 ## 3. Free preview playback (public)
 

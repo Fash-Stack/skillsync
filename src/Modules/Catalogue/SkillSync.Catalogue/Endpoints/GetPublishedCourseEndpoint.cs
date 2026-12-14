@@ -20,6 +20,13 @@ internal static class GetPublishedCourseEndpoint
     {
         group.MapGet("/{courseId:guid}", GetAsync)
             .AllowAnonymous()
+            // Owner/Admin-only fields live in this response. Never let a
+            // shared cache store it and show them to another user.
+            .AddEndpointFilter(async (context, next) =>
+            {
+                context.HttpContext.Response.Headers.CacheControl = "no-store";
+                return await next(context);
+            })
             .AddEndpointFilter(resultFilter)
             .WithName("GetPublishedCourse");
 
