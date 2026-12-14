@@ -14,7 +14,8 @@ internal sealed record VideoAssetState(
     VideoAssetStateKind Kind,
     int? LengthSeconds,
     long? SizeBytes,
-    string? PlaybackId);
+    string? PlaybackId,
+    string? AssetId);
 
 internal sealed record VideoUploadTicket(string UploadId, Uri UploadUrl);
 
@@ -27,6 +28,8 @@ internal interface IVideoService
     Task<Result<VideoPlaybackLink>> GetPlayLinkAsync(string playbackId, CancellationToken cancellationToken);
 
     Task<Result<VideoAssetState>> GetAssetStatusAsync(string assetId, CancellationToken cancellationToken);
+
+    Task<Result<VideoAssetState>> GetUploadStatusAsync(string uploadId, CancellationToken cancellationToken);
 
     Task<Result> DeleteVideoAsync(string assetId, CancellationToken cancellationToken);
 }

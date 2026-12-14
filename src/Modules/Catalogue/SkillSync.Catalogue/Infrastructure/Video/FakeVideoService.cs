@@ -48,7 +48,26 @@ internal sealed class FakeVideoService : IVideoService
             VideoAssetStateKind.Ready,
             LengthSeconds: null,
             SizeBytes: null,
-            PlaybackId: $"fake-playback-{assetId.Trim()}");
+            PlaybackId: $"fake-playback-{assetId.Trim()}",
+            AssetId: assetId.Trim());
+
+        return Task.FromResult(Result.Success(state));
+    }
+
+    public Task<Result<VideoAssetState>> GetUploadStatusAsync(string uploadId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(uploadId))
+            return Task.FromResult(Result.Failure<VideoAssetState>(CatalogueErrors.VideoNotFound));
+
+        var suffix = uploadId.Trim().Replace("fake-upload-", string.Empty, StringComparison.Ordinal);
+        var assetId = $"fake-asset-{suffix}";
+
+        var state = new VideoAssetState(
+            VideoAssetStateKind.Ready,
+            LengthSeconds: null,
+            SizeBytes: null,
+            PlaybackId: $"fake-playback-{suffix}",
+            AssetId: assetId);
 
         return Task.FromResult(Result.Success(state));
     }

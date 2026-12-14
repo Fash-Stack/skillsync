@@ -18,7 +18,7 @@ internal sealed class MuxWebhookProcessor(
     private static readonly Action<ILogger, long, Exception?> StaleTimestamp = LoggerMessage.Define<long>(
         LogLevel.Warning,
         new EventId(1, "MuxWebhookStaleTimestamp"),
-        "Mux webhook signature is valid but timestamp is {AgeSeconds}s old; accepting because Mux retry re-signing is not documented.");
+        "Mux webhook rejected: timestamp is {AgeSeconds}s old, over the 24 hour limit.");
 
     public Task<Result<VideoWebhookEvent>> ProcessAsync(
         string signatureHeader,
@@ -28,7 +28,8 @@ internal sealed class MuxWebhookProcessor(
         if (!MuxWebhookSignatureVerifier.Verify(signatureHeader, body, options.Value.WebhookSigningSecret))
             return Task.FromResult(Result.Failure<VideoWebhookEvent>(CatalogueErrors.InvalidWebhookSignature));
 
-        WarnIfStale(signatureHeader);
+        if (IsOlderThanAllowed(signatureHeader))
+            return Task.FromResult(Result.Failure<VideoWebhookEvent>(CatalogueErrors.InvalidWebhookSignature));
 
         MuxWebhookPayload? payload;
 
@@ -89,15 +90,21 @@ internal sealed class MuxWebhookProcessor(
         return Task.FromResult(Result.Success(@event));
     }
 
-    private void WarnIfStale(string signatureHeader)
+    private bool IsOlderThanAllowed(string signatureHeader)
     {
         if (!MuxWebhookSignatureVerifier.TryGetTimestamp(signatureHeader, out var unixSeconds))
-            return;
+            return true;
 
         var age = timeProvider.GetUtcNow() - DateTimeOffset.FromUnixTimeSeconds(unixSeconds);
 
-        if (age > MuxWebhookSignatureVerifier.TimestampTolerance)
+        if (age > MuxWebhookSignatureVerifier.MaxTimestampAge ||
+            age < -MuxWebhookSignatureVerifier.MaxTimestampAge)
+        {
             StaleTimestamp(logger, (long)age.TotalSeconds, null);
+            return true;
+        }
+
+        return false;
     }
 
     private static class MuxJson

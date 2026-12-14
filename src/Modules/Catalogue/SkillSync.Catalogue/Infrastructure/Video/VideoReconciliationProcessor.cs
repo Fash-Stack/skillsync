@@ -10,6 +10,9 @@ using SkillSync.SharedKernel.Results;
 
 namespace SkillSync.Catalogue.Infrastructure.Video;
 
+// Safety net for lost webhooks. Processing lessons are checked by asset id.
+// Uploading lessons (no asset id yet, e.g. asset_created webhook was lost)
+// are checked by upload id, which can reveal the asset id.
 internal sealed class VideoReconciliationProcessor(
     CatalogueDbContext dbContext,
     IVideoService videoService,
@@ -26,8 +29,11 @@ internal sealed class VideoReconciliationProcessor(
                 .ThenInclude(section => section.Lessons)
             .Where(course => course.Sections.Any(section =>
                 section.Lessons.Any(lesson =>
-                    lesson.VideoStatus == VideoStatus.Processing &&
-                    (lesson.VideoStatusChangedAtUtc == null || lesson.VideoStatusChangedAtUtc <= cutoff))))
+                    (lesson.VideoStatus == VideoStatus.Processing ||
+                     lesson.VideoStatus == VideoStatus.Uploading) &&
+                    (lesson.VideoStatusChangedAtUtc == null || lesson.VideoStatusChangedAtUtc <= cutoff) &&
+                    ((lesson.VideoAssetId != null && lesson.VideoAssetId != string.Empty) ||
+                     (lesson.VideoUploadId != null && lesson.VideoUploadId != string.Empty)))))
             .ToListAsync(cancellationToken);
 
         await ProcessCoursesAsync(courses, cancellationToken);
@@ -43,40 +49,67 @@ internal sealed class VideoReconciliationProcessor(
 
             foreach (var lesson in course.Sections.SelectMany(section => section.Lessons))
             {
-                if (lesson.VideoStatus != VideoStatus.Processing ||
-                    string.IsNullOrWhiteSpace(lesson.VideoAssetId))
+                if (lesson.VideoStatus is not (VideoStatus.Processing or VideoStatus.Uploading))
+                    continue;
+
+                string? assetId;
+
+                Result<VideoAssetState> statusResult;
+
+                if (!string.IsNullOrWhiteSpace(lesson.VideoAssetId))
+                {
+                    assetId = lesson.VideoAssetId;
+                    statusResult = await videoService.GetAssetStatusAsync(assetId, cancellationToken);
+                }
+                else if (!string.IsNullOrWhiteSpace(lesson.VideoUploadId))
+                {
+                    statusResult = await videoService.GetUploadStatusAsync(lesson.VideoUploadId, cancellationToken);
+                    assetId = statusResult.IsSuccess ? statusResult.Value.AssetId : null;
+                }
+                else
                 {
                     continue;
                 }
 
-                var status = await videoService.GetAssetStatusAsync(lesson.VideoAssetId, cancellationToken);
-
-                if (status.IsFailure)
+                if (statusResult.IsFailure)
                     continue;
 
-                if (status.Value.Kind == VideoAssetStateKind.Ready)
+                var status = statusResult.Value;
+
+                if (status.Kind == VideoAssetStateKind.Failed)
                 {
-                    var result = course.MarkVideoReady(
+                    if (course.MarkVideoFailed(lesson.Id).IsSuccess)
+                        changed = true;
+
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(assetId))
+                    continue;
+
+                var lessonChanged = false;
+
+                if (lesson.VideoStatus == VideoStatus.Uploading &&
+                    lesson.VideoAssetId != assetId)
+                {
+                    if (course.ApplyVideoAssetCreated(lesson.Id, assetId, status.PlaybackId).IsFailure)
+                        continue;
+
+                    lessonChanged = true;
+                }
+
+                if (status.Kind == VideoAssetStateKind.Ready &&
+                    course.MarkVideoReady(
                         lesson.Id,
-                        lesson.VideoAssetId,
-                        status.Value.PlaybackId ?? lesson.VideoPlaybackId,
-                        status.Value.LengthSeconds,
-                        status.Value.SizeBytes);
-
-                    if (result.IsFailure)
-                        continue;
-
-                    changed = true;
-                }
-                else if (status.Value.Kind == VideoAssetStateKind.Failed)
+                        assetId,
+                        status.PlaybackId ?? lesson.VideoPlaybackId,
+                        status.LengthSeconds,
+                        status.SizeBytes).IsSuccess)
                 {
-                    var result = course.MarkVideoFailed(lesson.Id);
-
-                    if (result.IsFailure)
-                        continue;
-
-                    changed = true;
+                    lessonChanged = true;
                 }
+
+                changed |= lessonChanged;
             }
 
             if (changed)

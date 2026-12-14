@@ -46,10 +46,9 @@ above is missing.
 - Endpoint: `POST /video/webhook`, no JWT, rate limited, 1 MB body limit.
 - Signature: `Mux-Signature: t=...,v1=...`, HMAC-SHA256 over
   `"{t}.{rawBody}"`, compared in constant time.
-- Timestamp: Mux SDKs allow 5 minutes, but Mux retries deliveries for
-  24 hours and its docs do not say retries are re-signed. We verify the
-  signature always and log stale timestamps instead of rejecting them,
-  so a late retry after a temporary error is not lost.
+- Timestamp: Mux retries deliveries for 24 hours, so timestamps up to
+  24 hours old are accepted (after the signature check). Older
+  timestamps are rejected with `401`.
 - Responses: bad signature `401`, temporary database error `503`
   (Mux retries), unknown lesson/event/duplicate `200`, anything else
   `500`.

@@ -124,6 +124,57 @@ public class MuxVideoServiceTests
         Assert.Equal("https://api.mux.com/video/v1/assets/asset_real_1", handler.Uri);
     }
 
+    [Fact]
+    public async Task GetUploadStatusAsync_WhenAssetCreated_FetchesAssetAndReturnsReadyState()
+    {
+        var handler = new StubHandler(request =>
+            request.RequestUri!.ToString().Contains("/uploads/", StringComparison.Ordinal)
+                ? JsonResponse(HttpStatusCode.OK,
+                    """{"data":{"id":"upload_real_1","status":"asset_created","asset_id":"asset_real_1"}}""")
+                : JsonResponse(HttpStatusCode.OK,
+                    """{"data":{"id":"asset_real_1","status":"ready","duration":42.0,"playback_ids":[{"id":"playback_real_1"}]}}"""));
+        var service = CreateService(handler);
+
+        var result = await service.GetUploadStatusAsync("upload_real_1", CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(VideoAssetStateKind.Ready, result.Value.Kind);
+        Assert.Equal("asset_real_1", result.Value.AssetId);
+        Assert.Equal("playback_real_1", result.Value.PlaybackId);
+        Assert.Equal(42, result.Value.LengthSeconds);
+        Assert.Equal(2, handler.CallCount);
+    }
+
+    [Fact]
+    public async Task GetUploadStatusAsync_WhenTimedOut_ReturnsFailedWithoutAssetCall()
+    {
+        var handler = new StubHandler(_ => JsonResponse(HttpStatusCode.OK,
+            """{"data":{"id":"upload_real_1","status":"timed_out"}}"""));
+        var service = CreateService(handler);
+
+        var result = await service.GetUploadStatusAsync("upload_real_1", CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(VideoAssetStateKind.Failed, result.Value.Kind);
+        Assert.Equal("https://api.mux.com/video/v1/uploads/upload_real_1", handler.Uri);
+        Assert.Equal(1, handler.CallCount);
+    }
+
+    [Fact]
+    public async Task FakeGetUploadStatusAsync_ReturnsStableFakeAssetAndPlaybackIds()
+    {
+        var lessonId = Guid.NewGuid();
+        var service = new FakeVideoService();
+
+        var result = await service.GetUploadStatusAsync(
+            FakeVideoService.UploadIdFor(lessonId), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(VideoAssetStateKind.Ready, result.Value.Kind);
+        Assert.Equal(FakeVideoService.AssetIdFor(lessonId), result.Value.AssetId);
+        Assert.Equal(FakeVideoService.PlaybackIdFor(lessonId), result.Value.PlaybackId);
+    }
+
     private static MuxVideoService CreateService(StubHandler handler, bool useTestAssets = false)
     {
         var client = new HttpClient(handler)

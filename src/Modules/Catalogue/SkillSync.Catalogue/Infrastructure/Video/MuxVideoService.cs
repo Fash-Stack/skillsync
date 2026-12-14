@@ -87,7 +87,7 @@ internal sealed class MuxVideoService(
         };
 
         if (kind != VideoAssetStateKind.Ready)
-            return Result.Success(new VideoAssetState(kind, null, null, null));
+            return Result.Success(new VideoAssetState(kind, null, null, null, assetId));
 
         var data = body!.Data!;
 
@@ -96,7 +96,44 @@ internal sealed class MuxVideoService(
             VideoAssetStateKind.Ready,
             (int)Math.Round(data.Duration ?? 0),
             null,
-            data.PlaybackIds?.FirstOrDefault()?.Id));
+            data.PlaybackIds?.FirstOrDefault()?.Id,
+            assetId));
+    }
+
+    // Used when a lesson is still Uploading and has no asset id yet:
+    // Mux uploads report status + asset_id once the file arrives.
+    public async Task<Result<VideoAssetState>> GetUploadStatusAsync(string uploadId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(uploadId))
+            return Result.Failure<VideoAssetState>(CatalogueErrors.VideoNotFound);
+
+        var response = await httpClient.GetAsync($"video/v1/uploads/{Uri.EscapeDataString(uploadId)}", cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+            return Result.Failure<VideoAssetState>(CatalogueErrors.VideoNotFound);
+
+        var body = await response.Content
+            .ReadFromJsonAsync<UploadStatusResponse>(MuxJson.Options, cancellationToken);
+
+        var data = body?.Data;
+        var assetId = data?.AssetId;
+
+        VideoAssetStateKind kind = data?.Status switch
+        {
+            "errored" or "cancelled" or "timed_out" => VideoAssetStateKind.Failed,
+            "asset_created" when !string.IsNullOrWhiteSpace(assetId) => VideoAssetStateKind.Processing,
+            _ => VideoAssetStateKind.Unknown
+        };
+
+        if (kind == VideoAssetStateKind.Failed || kind == VideoAssetStateKind.Unknown)
+            return Result.Success(new VideoAssetState(kind, null, null, null, assetId));
+
+        // The asset exists but may not be ready yet: ask the asset endpoint.
+        var assetStatus = await GetAssetStatusAsync(assetId!, cancellationToken);
+
+        return assetStatus.IsSuccess
+            ? assetStatus
+            : Result.Success(new VideoAssetState(VideoAssetStateKind.Processing, null, null, null, assetId));
     }
 
     public async Task<Result> DeleteVideoAsync(string assetId, CancellationToken cancellationToken)
@@ -153,6 +190,12 @@ internal sealed class MuxVideoService(
     private sealed record UploadData(
         [property: JsonPropertyName("id")] string? Id,
         [property: JsonPropertyName("url")] string? Url);
+
+    private sealed record UploadStatusResponse(UploadStatusData? Data);
+
+    private sealed record UploadStatusData(
+        [property: JsonPropertyName("status")] string? Status,
+        [property: JsonPropertyName("asset_id")] string? AssetId);
 
     private sealed record AssetStatusResponse(AssetStatusData? Data);
 

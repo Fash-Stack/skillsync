@@ -5,7 +5,8 @@ namespace SkillSync.Catalogue.Infrastructure.Video;
 
 internal static class MuxWebhookSignatureVerifier
 {
-    public static readonly TimeSpan TimestampTolerance = TimeSpan.FromSeconds(300);
+    // Mux retries deliveries for 24 hours, so signatures up to this old are accepted.
+    public static readonly TimeSpan MaxTimestampAge = TimeSpan.FromHours(24);
 
     public static bool Verify(string signatureHeader, string body, string signingSecret)
     {

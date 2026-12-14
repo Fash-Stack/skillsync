@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -143,31 +144,64 @@ public class MuxWebhookProcessorTests
     }
 
     [Fact]
-    public async Task ProcessAsync_WithStaleButValidlySignedEvent_StillAccepts()
+    public async Task ProcessAsync_WithTimestamp23HoursOld_StillAccepts()
     {
-        // Mux retries for 24h and its docs do not say retries are re-signed,
-        // so a valid HMAC is accepted even when the timestamp is old.
+        var now = DateTimeOffset.UtcNow;
         var body = """{"type":"video.asset.errored","data":{"id":"asset123"}}""";
-        var processor = CreateProcessor();
+        var processor = CreateProcessor(new TestTimeProvider(now));
 
-        var result = await processor.ProcessAsync(HeaderFor(body), body, CancellationToken.None);
+        var result = await processor.ProcessAsync(
+            HeaderFor(body, now.AddHours(-23)), body, CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(VideoWebhookAction.Failed, result.Value.Action);
     }
 
-    private static MuxWebhookProcessor CreateProcessor() =>
+    [Fact]
+    public async Task ProcessAsync_WithTimestamp25HoursOld_ReturnsInvalidWebhookSignature()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var body = """{"type":"video.asset.errored","data":{"id":"asset123"}}""";
+        var processor = CreateProcessor(new TestTimeProvider(now));
+
+        var result = await processor.ProcessAsync(
+            HeaderFor(body, now.AddHours(-25)), body, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.InvalidWebhookSignature, result.Error);
+    }
+
+    private static MuxWebhookProcessor CreateProcessor() => CreateProcessor(TimeProvider.System);
+
+    private static MuxWebhookProcessor CreateProcessor(TimeProvider timeProvider) =>
         new(
             Options.Create(new VideoOptions { WebhookSigningSecret = Secret }),
             NullLogger<MuxWebhookProcessor>.Instance,
-            TimeProvider.System);
+            timeProvider);
 
-    private static string HeaderFor(string body) => $"t={Timestamp},v1={Sign(body)}";
+    private static string HeaderFor(string body)
+    {
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+        return $"t={timestamp},v1={Sign(body, timestamp)}";
+    }
 
-    private static string Sign(string body)
+    private static string HeaderFor(string body, DateTimeOffset signedAt)
+    {
+        var timestamp = signedAt.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+        return $"t={timestamp},v1={Sign(body, timestamp)}";
+    }
+
+    private static string Sign(string body) => Sign(body, Timestamp);
+
+    private static string Sign(string body, string timestamp)
     {
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(Secret));
-        var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes($"{Timestamp}.{body}"));
+        var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes($"{timestamp}.{body}"));
         return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    private sealed class TestTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 }
