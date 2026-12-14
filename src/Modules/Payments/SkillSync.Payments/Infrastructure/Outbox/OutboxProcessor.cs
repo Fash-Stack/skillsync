@@ -13,31 +13,50 @@ namespace SkillSync.Payments.Infrastructure.Outbox;
 
 // Runs inside the Worker's OutboxBackgroundService (every 10 seconds).
 // A row is marked processed only after every listener succeeds. On
-// failure the retry count grows; after MaxRetries the row stays
-// unprocessed with its error (dead letter). One broken row never
-// blocks the others in the same batch. Listeners may still run twice
-// (crash between dispatch and save), so they must be safe to repeat.
+// failure the next attempt is scheduled with growing waits (10s, 1m,
+// 5m, 30m, then hourly) in NextAttemptAtUtc; after MaxRetries the row
+// stays unprocessed with its error (dead letter) until requeued.
+// One broken row never blocks the others in the same batch.
 internal sealed partial class OutboxProcessor(
     PaymentsDbContext dbContext,
     IIntegrationEventDispatcher dispatcher,
     ILogger<OutboxProcessor> logger,
     TimeProvider timeProvider) : IOutboxProcessor
 {
-    internal const int MaxRetries = 5;
+    internal const int MaxRetries = 10;
 
     private const int BatchSize = 20;
 
     public async Task ProcessAsync(CancellationToken cancellationToken)
     {
+        // FOR UPDATE SKIP LOCKED: with two app copies running, each row
+        // is locked by one processor only. The other copy skips locked
+        // rows instead of waiting or dispatching them twice. Locks are
+        // released on commit; on shutdown/cancel the transaction rolls
+        // back, nothing is marked, and rows are picked up next cycle.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        var now = timeProvider.GetUtcNow();
+
         var messages = await dbContext.OutboxMessages
-            .Where(message => message.ProcessedOnUtc == null && message.RetryCount < MaxRetries)
-            .OrderBy(message => message.OccuredAtUtc)
-            .Take(BatchSize)
+            .FromSqlInterpolated($"""
+                SELECT "Id", "Type", "Content", "OccuredAtUtc", "RetryCount",
+                       "NextAttemptAtUtc", "ProcessedOnUtc", "Error"
+                FROM payments."OutboxMessage"
+                WHERE "ProcessedOnUtc" IS NULL
+                  AND "RetryCount" < {MaxRetries}
+                  AND ("NextAttemptAtUtc" IS NULL OR "NextAttemptAtUtc" <= {now})
+                ORDER BY "OccuredAtUtc"
+                LIMIT {BatchSize}
+                FOR UPDATE SKIP LOCKED
+                """)
             .ToListAsync(cancellationToken);
 
         await ProcessMessagesAsync(messages, cancellationToken);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
     }
 
     internal async Task ProcessMessagesAsync(
@@ -75,7 +94,7 @@ internal sealed partial class OutboxProcessor(
         catch (Exception exception)
         {
             OutboxProcessorLogs.OutboxMessageFailed(logger, exception, message.Id);
-            message.MarkAsFailed(exception.Message);
+            message.MarkAsFailed(exception.Message, timeProvider.GetUtcNow());
         }
     }
 

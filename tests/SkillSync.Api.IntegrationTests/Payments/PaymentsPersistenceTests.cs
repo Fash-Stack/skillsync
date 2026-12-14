@@ -1,11 +1,14 @@
 using System.Text.Json;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 using SkillSync.Api.IntegrationTests.Fixtures;
 using SkillSync.Payments.Contracts.Events;
 using SkillSync.Payments.Domain;
+using SkillSync.Payments.Infrastructure.Outbox;
 using SkillSync.Payments.Infrastructure.Persistence;
+using SkillSync.SharedKernel.Messaging;
 
 namespace SkillSync.Api.IntegrationTests.Payments;
 
@@ -328,6 +331,124 @@ public class PaymentsPersistenceTests(ApiFactory factory) : IClassFixture<ApiFac
                 plan.Instalments,
                 instalment => Assert.Equal("Pending", instalment.Status));
         }
+    }
+
+    [Fact]
+    public async Task Processor_skips_dead_rows_and_processes_the_good_row_behind_them()
+    {
+        var listener = factory.PaymentListener;
+        listener.Clear();
+
+        var deadReferences = new List<string>();
+
+        await using (var dbContext = CreateDbContext())
+        {
+            for (var i = 0; i < 21; i++)
+            {
+                var reference = $"dead-{Guid.NewGuid():N}";
+                deadReferences.Add(reference);
+                dbContext.OutboxMessages.Add(CreateDeadRow(reference, UtcNow.AddMinutes(-10)));
+            }
+
+            dbContext.OutboxMessages.Add(CreateOutboxRow("good-after-dead", UtcNow));
+
+            await dbContext.SaveChangesAsync();
+        }
+
+        await factory.ProcessOutboxAsync();
+
+        Assert.Equal(1, listener.CountFor("good-after-dead"));
+
+        await using var checkContext = CreateDbContext();
+        var rows = await checkContext.OutboxMessages
+            .Where(message => message.Content.Contains("dead-") || message.Content.Contains("good-after-dead"))
+            .ToListAsync();
+
+        Assert.Equal(22, rows.Count);
+        Assert.All(rows.Where(row => row.Content.Contains("dead-")), row =>
+        {
+            Assert.Null(row.ProcessedOnUtc);
+            Assert.True(row.RetryCount >= OutboxProcessor.MaxRetries);
+        });
+        Assert.NotNull(rows.Single(row => row.Content.Contains("good-after-dead")).ProcessedOnUtc);
+    }
+
+    [Fact]
+    public async Task Two_processors_at_the_same_time_dispatch_each_row_exactly_once()
+    {
+        var listener = factory.PaymentListener;
+        listener.Clear();
+        listener.DelayMs = 150;
+        var references = new List<string>();
+
+        try
+        {
+            await using (var dbContext = CreateDbContext())
+            {
+                for (var i = 0; i < 10; i++)
+                {
+                    var reference = $"concurrent-{i}-{Guid.NewGuid():N}";
+                    references.Add(reference);
+                    dbContext.OutboxMessages.Add(CreateOutboxRow(reference, UtcNow.AddMinutes(i)));
+                }
+
+                await dbContext.SaveChangesAsync();
+            }
+
+            using var scope1 = factory.Services.CreateScope();
+            using var scope2 = factory.Services.CreateScope();
+
+            var processor1 = scope1.ServiceProvider.GetServices<IOutboxProcessor>()
+                .OfType<OutboxProcessor>().Single();
+            var processor2 = scope2.ServiceProvider.GetServices<IOutboxProcessor>()
+                .OfType<OutboxProcessor>().Single();
+
+            await Task.WhenAll(
+                processor1.ProcessAsync(CancellationToken.None),
+                processor2.ProcessAsync(CancellationToken.None));
+        }
+        finally
+        {
+            listener.DelayMs = 0;
+        }
+
+        Assert.All(references, reference => Assert.Equal(1, listener.CountFor(reference)));
+
+        await using var checkContext = CreateDbContext();
+        var rows = await checkContext.OutboxMessages
+            .Where(message => message.Content.Contains("concurrent-"))
+            .ToListAsync();
+
+        Assert.Equal(10, rows.Count);
+        Assert.All(rows, row => Assert.NotNull(row.ProcessedOnUtc));
+    }
+
+    private static OutboxMessage CreateOutboxRow(string providerReference, DateTimeOffset occuredAtUtc)
+    {
+        var integrationEvent = new PaymentSucceededIntegrationEvent(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            1,
+            100m,
+            "NGN",
+            providerReference,
+            occuredAtUtc);
+
+        return OutboxMessage.Create(
+            typeof(PaymentSucceededIntegrationEvent).FullName!,
+            JsonSerializer.Serialize(integrationEvent, integrationEvent.GetType()),
+            occuredAtUtc);
+    }
+
+    private static OutboxMessage CreateDeadRow(string providerReference, DateTimeOffset occuredAtUtc)
+    {
+        var row = CreateOutboxRow(providerReference, occuredAtUtc);
+
+        for (var attempt = 0; attempt < OutboxProcessor.MaxRetries; attempt++)
+            row.MarkAsFailed("dead test row", occuredAtUtc);
+
+        return row;
     }
 
     private PaymentsDbContext CreateDbContext() =>

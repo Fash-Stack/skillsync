@@ -25,6 +25,8 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
             .IsRequired()
             .HasDefaultValue(0);
 
+        builder.Property(message => message.NextAttemptAtUtc);
+
         builder.Property(message => message.Error)
             .HasMaxLength(4000);
 

@@ -42,6 +42,7 @@ public class OutboxProcessorTests
 
         Assert.Null(message.ProcessedOnUtc);
         Assert.Equal(1, message.RetryCount);
+        Assert.Equal(Now.AddSeconds(10), message.NextAttemptAtUtc);
         Assert.Contains("Test listener failure", message.Error, StringComparison.Ordinal);
 
         await processor.ProcessMessageAsync(message, CancellationToken.None);
@@ -101,6 +102,82 @@ public class OutboxProcessorTests
         await processor.ProcessMessageAsync(message, CancellationToken.None);
 
         Assert.Null(message.ProcessedOnUtc);
+        Assert.Empty(_listener.Received);
+    }
+
+    [Fact]
+    public async Task ProcessMessage_WhenListenerKeepsFailing_WaitsGrowThenStayHourly()
+    {
+        _listener.FailNextTimes = 100;
+        var message = CreateMessage("ref-backoff");
+        var processor = CreateProcessor();
+
+        TimeSpan[] expectedWaits =
+        [
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromMinutes(1),
+            TimeSpan.FromMinutes(5),
+            TimeSpan.FromMinutes(30),
+            TimeSpan.FromHours(1),
+            TimeSpan.FromHours(1)
+        ];
+
+        foreach (var expectedWait in expectedWaits)
+        {
+            await processor.ProcessMessageAsync(message, CancellationToken.None);
+            Assert.Equal(Now + expectedWait, message.NextAttemptAtUtc);
+        }
+    }
+
+    [Fact]
+    public async Task RequeueForRetry_WhenDeadRowIsRequeued_CanBeProcessedAgain()
+    {
+        _listener.FailNextTimes = OutboxProcessor.MaxRetries;
+        var message = CreateMessage("ref-requeue");
+        var processor = CreateProcessor();
+
+        for (var attempt = 0; attempt < OutboxProcessor.MaxRetries; attempt++)
+            await processor.ProcessMessageAsync(message, CancellationToken.None);
+
+        Assert.Equal(OutboxProcessor.MaxRetries, message.RetryCount);
+        Assert.NotNull(message.Error);
+
+        message.RequeueForRetry(Now.AddHours(2));
+
+        Assert.Equal(0, message.RetryCount);
+        Assert.Null(message.Error);
+        Assert.Equal(Now.AddHours(2), message.NextAttemptAtUtc);
+
+        await processor.ProcessMessageAsync(message, CancellationToken.None);
+
+        Assert.NotNull(message.ProcessedOnUtc);
+        Assert.Single(_listener.Received);
+    }
+
+    [Fact]
+    public async Task RequeueForRetry_WhenAlreadyProcessed_Throws()
+    {
+        var message = CreateMessage("ref-done");
+        await CreateProcessor().ProcessMessageAsync(message, CancellationToken.None);
+        Assert.NotNull(message.ProcessedOnUtc);
+
+        Assert.Throws<InvalidOperationException>(() => message.RequeueForRetry(Now));
+    }
+
+    [Fact]
+    public async Task ProcessMessage_WhenCancelled_StopsCleanlyAndLeavesRowUntouched()
+    {
+        var message = CreateMessage("ref-cancelled");
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => CreateProcessor().ProcessMessageAsync(message, cancellation.Token));
+
+        Assert.Null(message.ProcessedOnUtc);
+        Assert.Equal(0, message.RetryCount);
+        Assert.Null(message.Error);
+        Assert.Equal(Now, message.NextAttemptAtUtc);
         Assert.Empty(_listener.Received);
     }
 

@@ -10,6 +10,7 @@ using SkillSync.Catalogue.Infrastructure.Persistence;
 using SkillSync.Identity.Infrastructure.Email;
 using SkillSync.Identity.Infrastructure.Identity;
 using SkillSync.Identity.Infrastructure.Persistence;
+using SkillSync.Payments.Contracts.Events;
 using SkillSync.Payments.Infrastructure.Persistence;
 using SkillSync.SharedKernel.Messaging;
 
@@ -36,6 +37,9 @@ public sealed class ApiFactory : IAsyncLifetime
     public string ConnectionString => _database.GetConnectionString();
 
     internal FakeEmailStore Emails => Services.GetRequiredService<FakeEmailStore>();
+
+    internal RecordingPaymentSucceededListener PaymentListener =>
+        Services.GetRequiredService<RecordingPaymentSucceededListener>();
 
     public async Task InitializeAsync()
     {
@@ -139,7 +143,15 @@ public sealed class ApiFactory : IAsyncLifetime
     {
         return new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
-                builder.UseEnvironment("Testing"));
+            {
+                builder.UseEnvironment("Testing");
+                builder.ConfigureServices(services =>
+                {
+                    services.AddSingleton<RecordingPaymentSucceededListener>();
+                    services.AddScoped<IIntegrationEventConsumer<PaymentSucceededIntegrationEvent>>(
+                        provider => provider.GetRequiredService<RecordingPaymentSucceededListener>());
+                });
+            });
     }
 
     private void SetEnvironmentVariable(string name, string value)
