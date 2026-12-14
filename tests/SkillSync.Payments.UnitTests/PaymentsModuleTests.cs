@@ -5,7 +5,9 @@ using Microsoft.Extensions.Hosting;
 
 using SkillSync.Payments;
 using SkillSync.Payments.Application.Abstractions;
+using SkillSync.Payments.Infrastructure.Outbox;
 using SkillSync.Payments.Infrastructure.Paystack;
+using SkillSync.SharedKernel.Messaging;
 
 namespace SkillSync.Payments.UnitTests;
 
@@ -79,6 +81,18 @@ public class PaymentsModuleTests
         Assert.Contains(services, descriptor =>
             descriptor.ServiceType == typeof(IPaymentGateway) &&
             descriptor.ImplementationType == typeof(FakePaymentGateway));
+    }
+
+    [Fact]
+    public void Registers_payments_outbox_processor()
+    {
+        var services = new ServiceCollection();
+
+        services.AddPaymentsModule(BuildConfiguration(), new TestHostEnvironment());
+
+        Assert.Contains(services, descriptor =>
+            descriptor.ServiceType == typeof(IOutboxProcessor) &&
+            descriptor.ImplementationType == typeof(OutboxProcessor));
     }
 
     private static IConfiguration BuildConfiguration(

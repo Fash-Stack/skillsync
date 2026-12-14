@@ -16,6 +16,7 @@ using SkillSync.Payments.Application.PayInstalment;
 using SkillSync.Payments.Application.RecordPayment;
 using SkillSync.Payments.Application.StartInstalmentPlan;
 using SkillSync.Payments.Endpoints;
+using SkillSync.Payments.Infrastructure.Outbox;
 using SkillSync.Payments.Infrastructure.Paystack;
 using SkillSync.Payments.Infrastructure.Persistence;
 using SkillSync.SharedKernel.Messaging;
@@ -41,6 +42,8 @@ public static class PaymentsModule
         var connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException(
                 "Database connection string 'DefaultConnection' is missing.");
+
+        services.AddScoped<IOutboxProcessor, OutboxProcessor>();
 
         services.AddScoped<IInstalmentPlanRepository, InstalmentPlanRepository>();
         services.AddScoped<IPaymentNeedsReviewRepository, PaymentNeedsReviewRepository>();

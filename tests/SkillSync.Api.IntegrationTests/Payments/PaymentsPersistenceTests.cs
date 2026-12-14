@@ -259,6 +259,45 @@ public class PaymentsPersistenceTests(ApiFactory factory) : IClassFixture<ApiFac
     }
 
     [Fact]
+    public async Task Payment_outbox_row_is_marked_processed_by_the_processor()
+    {
+        var plan = CreatePlan(Guid.NewGuid(), Guid.NewGuid());
+        Assert.True(plan.RecordPayment(
+            1,
+            plan.Instalments.First().Amount,
+            UtcNow,
+            "outbox-process-reference").IsSuccess);
+
+        await using (var dbContext = CreateDbContext())
+        {
+            var repository = new InstalmentPlanRepository(dbContext);
+            repository.Add(plan);
+            Assert.True((await repository.SaveChangesAsync(plan, CancellationToken.None)).IsSuccess);
+        }
+
+        await factory.ProcessOutboxAsync();
+
+        await using var checkContext = CreateDbContext();
+        var messages = await checkContext.OutboxMessages
+            .Where(message => message.Type == typeof(PaymentSucceededIntegrationEvent).FullName)
+            .ToListAsync();
+
+        var matched = messages
+            .Select(message => new
+            {
+                Message = message,
+                Event = JsonSerializer.Deserialize<PaymentSucceededIntegrationEvent>(message.Content)
+            })
+            .Where(item => item.Event?.PlanId == plan.Id)
+            .ToList();
+
+        var item = Assert.Single(matched);
+        Assert.NotNull(item.Message.ProcessedOnUtc);
+        Assert.Equal(0, item.Message.RetryCount);
+        Assert.Null(item.Message.Error);
+    }
+
+    [Fact]
     public async Task Read_queries_return_only_the_students_plans()
     {
         var studentId = Guid.NewGuid();

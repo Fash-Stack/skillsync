@@ -41,6 +41,7 @@ internal sealed class OutboxMessage
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(error);
 
-        Error = error;
+        RetryCount++;
+        Error = error.Length > 4000 ? error[..4000] : error;
     }
 }
