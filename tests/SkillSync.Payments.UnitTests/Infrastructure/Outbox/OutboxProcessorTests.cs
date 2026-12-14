@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using SkillSync.Payments.Contracts.Events;
@@ -181,6 +182,31 @@ public class OutboxProcessorTests
         Assert.Empty(_listener.Received);
     }
 
+    [Fact]
+    public async Task ProcessMessage_WhenRowReachesMaxRetries_LogsDeadLetterOnceWithIdAndType()
+    {
+        _listener.FailNextTimes = 100;
+        var message = CreateMessage("ref-dead-log");
+        var logger = new CapturingLogger();
+        var processor = new OutboxProcessor(
+            null!,
+            new ListenerDispatcher(_listener),
+            logger,
+            new FakeTimeProvider(Now));
+
+        for (var attempt = 0; attempt < OutboxProcessor.MaxRetries + 2; attempt++)
+            await processor.ProcessMessageAsync(message, CancellationToken.None);
+
+        var deadLogs = logger.Entries
+            .Where(entry => entry.Message.Contains("reached max retries", StringComparison.Ordinal))
+            .ToList();
+
+        var deadLog = Assert.Single(deadLogs);
+        Assert.Equal(LogLevel.Error, deadLog.Level);
+        Assert.Contains(message.Id.ToString(), deadLog.Message, StringComparison.Ordinal);
+        Assert.Contains(typeof(PaymentSucceededIntegrationEvent).FullName!, deadLog.Message, StringComparison.Ordinal);
+    }
+
     private OutboxProcessor CreateProcessor() =>
         new(
             null!,
@@ -204,6 +230,25 @@ public class OutboxProcessorTests
             typeof(PaymentSucceededIntegrationEvent).FullName!,
             JsonSerializer.Serialize(integrationEvent, integrationEvent.GetType()),
             Now);
+    }
+
+    private sealed class CapturingLogger : ILogger<OutboxProcessor>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+            where TState : notnull =>
+            Entries.Add((logLevel, formatter(state, exception)));
     }
 
     private sealed class ListenerDispatcher(RecordingPaymentSucceededListener listener) : IIntegrationEventDispatcher

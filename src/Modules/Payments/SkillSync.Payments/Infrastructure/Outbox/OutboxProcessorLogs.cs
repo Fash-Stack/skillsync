@@ -12,4 +12,14 @@ internal static partial class OutboxProcessorLogs
         ILogger logger,
         Exception exception,
         Guid messageId);
+
+    [LoggerMessage(
+        EventId = 2,
+        Level = LogLevel.Error,
+        Message = "Outbox message {MessageId} of type {MessageType} reached max retries {RetryCount} and will not be retried automatically. Requeue it to try again.")]
+    public static partial void OutboxMessageDeadLetter(
+        ILogger logger,
+        Guid messageId,
+        string messageType,
+        int retryCount);
 }

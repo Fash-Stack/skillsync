@@ -95,6 +95,12 @@ internal sealed partial class OutboxProcessor(
         {
             OutboxProcessorLogs.OutboxMessageFailed(logger, exception, message.Id);
             message.MarkAsFailed(exception.Message, timeProvider.GetUtcNow());
+
+            if (message.RetryCount >= MaxRetries)
+            {
+                OutboxProcessorLogs.OutboxMessageDeadLetter(
+                    logger, message.Id, message.Type, message.RetryCount);
+            }
         }
     }
 
