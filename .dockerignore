@@ -1,0 +1,10 @@
+.git
+.gitignore
+.commandcode
+artifacts
+tests
+**/bin/
+**/obj/
+**/*.user
+**/.vs/
+*.md
