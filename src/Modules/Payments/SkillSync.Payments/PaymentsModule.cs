@@ -17,6 +17,7 @@ using SkillSync.Payments.Application.RecordPayment;
 using SkillSync.Payments.Application.StartInstalmentPlan;
 using SkillSync.Payments.Endpoints;
 using SkillSync.Payments.Infrastructure.Outbox;
+using SkillSync.Payments.Infrastructure.Overdue;
 using SkillSync.Payments.Infrastructure.Paystack;
 using SkillSync.Payments.Infrastructure.Persistence;
 using SkillSync.SharedKernel.Messaging;
@@ -97,8 +98,29 @@ public static class PaymentsModule
         });
 
         AddPaymentGateway(services, configuration, environment);
+        AddOverdueJob(services, configuration);
 
         return services;
+    }
+
+    private static void AddOverdueJob(
+        IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var section = configuration.GetSection(OverdueJobOptions.SectionName);
+        var options = section.Get<OverdueJobOptions>() ?? new OverdueJobOptions();
+
+        if (options.Enabled && options.IntervalMinutes <= 0)
+        {
+            throw new InvalidOperationException(
+                "Payments:OverdueJob:IntervalMinutes must be greater than zero.");
+        }
+
+        services.Configure<OverdueJobOptions>(section);
+        services.AddScoped<IOverdueInstalmentProcessor, OverdueInstalmentProcessor>();
+
+        if (options.Enabled)
+            services.AddHostedService<OverdueInstalmentBackgroundService>();
     }
 
     public static async Task InitializeAsync(

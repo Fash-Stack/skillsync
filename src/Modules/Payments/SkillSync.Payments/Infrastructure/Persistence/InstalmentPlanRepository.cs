@@ -76,6 +76,29 @@ internal sealed class InstalmentPlanRepository(PaymentsDbContext dbContext)
         }
     }
 
+    public async Task<IReadOnlyList<Guid>> GetOverdueCandidateIdsAsync(
+        DateOnly today,
+        Guid? afterId,
+        int batchSize,
+        CancellationToken cancellationToken)
+    {
+        return await dbContext.InstalmentPlans
+            .AsNoTracking()
+            .Where(plan =>
+                plan.Status != InstalmentPlanStatus.Completed &&
+                (plan.Instalments.Any(instalment =>
+                    instalment.Status == InstalmentStatus.Pending &&
+                    instalment.DueDate < today) ||
+                 (plan.Status != InstalmentPlanStatus.Overdue &&
+                  plan.Instalments.Any(instalment =>
+                      instalment.Status == InstalmentStatus.Overdue))) &&
+                (afterId == null || plan.Id > afterId.Value))
+            .OrderBy(plan => plan.Id)
+            .Take(batchSize)
+            .Select(plan => plan.Id)
+            .ToListAsync(cancellationToken);
+    }
+
     private void EnqueueIntegrationEvents(InstalmentPlan plan)
     {
         foreach (var domainEvent in plan.DomainEvents)

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using SkillSync.Payments;
 using SkillSync.Payments.Application.Abstractions;
 using SkillSync.Payments.Infrastructure.Outbox;
+using SkillSync.Payments.Infrastructure.Overdue;
 using SkillSync.Payments.Infrastructure.Paystack;
 using SkillSync.SharedKernel.Messaging;
 
@@ -93,6 +94,47 @@ public class PaymentsModuleTests
         Assert.Contains(services, descriptor =>
             descriptor.ServiceType == typeof(IOutboxProcessor) &&
             descriptor.ImplementationType == typeof(OutboxProcessor));
+    }
+
+    [Fact]
+    public void Registers_overdue_processor_and_hosted_service_by_default()
+    {
+        var services = new ServiceCollection();
+
+        services.AddPaymentsModule(BuildConfiguration(), new TestHostEnvironment());
+
+        Assert.Contains(services, descriptor =>
+            descriptor.ServiceType == typeof(SkillSync.Payments.Application.Abstractions.IOverdueInstalmentProcessor) &&
+            descriptor.ImplementationType == typeof(OverdueInstalmentProcessor));
+        Assert.Contains(services, descriptor =>
+            descriptor.ServiceType == typeof(IHostedService) &&
+            descriptor.ImplementationType == typeof(OverdueInstalmentBackgroundService));
+    }
+
+    [Fact]
+    public void Overdue_job_disabled_does_not_register_hosted_service()
+    {
+        var services = new ServiceCollection();
+
+        services.AddPaymentsModule(
+            BuildConfiguration(("Payments:OverdueJob:Enabled", "false")),
+            new TestHostEnvironment());
+
+        Assert.DoesNotContain(services, descriptor =>
+            descriptor.ImplementationType == typeof(OverdueInstalmentBackgroundService));
+    }
+
+    [Fact]
+    public void Overdue_job_with_non_positive_interval_fails_at_startup()
+    {
+        var services = new ServiceCollection();
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            services.AddPaymentsModule(
+                BuildConfiguration(("Payments:OverdueJob:IntervalMinutes", "0")),
+                new TestHostEnvironment()));
+
+        Assert.Contains("Payments:OverdueJob:IntervalMinutes", exception.Message);
     }
 
     private static IConfiguration BuildConfiguration(

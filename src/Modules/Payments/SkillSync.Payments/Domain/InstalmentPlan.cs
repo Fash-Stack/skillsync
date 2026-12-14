@@ -235,6 +235,18 @@ internal sealed class InstalmentPlan
         return changed;
     }
 
+    // Self-healing: derives the plan status from its instalments and
+    // returns true when the stored status was wrong (for example plan
+    // Active while an instalment is Overdue after a concurrent payment).
+    public bool RecomputeStatus()
+    {
+        var previousStatus = Status;
+
+        UpdateStatus();
+
+        return Status != previousStatus;
+    }
+
     public void ClearDomainEvents() => _domainEvents.Clear();
 
     private void UpdateStatus()

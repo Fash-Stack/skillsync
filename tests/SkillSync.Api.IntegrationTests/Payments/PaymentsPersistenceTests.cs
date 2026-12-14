@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 using SkillSync.Api.IntegrationTests.Fixtures;
+using SkillSync.Payments.Application.Abstractions;
+using SkillSync.Payments.Application.Common;
 using SkillSync.Payments.Contracts.Events;
 using SkillSync.Payments.Domain;
 using SkillSync.Payments.Infrastructure.Outbox;
@@ -450,6 +452,86 @@ public class PaymentsPersistenceTests(ApiFactory factory) : IClassFixture<ApiFac
 
         return row;
     }
+
+    [Fact]
+    public async Task Overdue_job_marks_late_plans_and_repairs_wrong_status_then_second_run_changes_nothing()
+    {
+        var today = WestAfricaTime.Today(TimeProvider.System);
+        var now = DateTimeOffset.UtcNow;
+
+        var latePlan = CreatePlanWithDueDate(today.AddDays(-1));
+        var dueTodayPlan = CreatePlanWithDueDate(today);
+        var completedPlan = CreatePlanWithDueDate(today.AddDays(-1));
+        Assert.True(completedPlan.RecordPayment(
+            1, completedPlan.Instalments.First().Amount, now, $"done-1-{Guid.NewGuid():N}").IsSuccess);
+        Assert.True(completedPlan.RecordPayment(
+            2, completedPlan.Instalments.Last().Amount, now, $"done-2-{Guid.NewGuid():N}").IsSuccess);
+
+        // Wrong state: instalment 1 paid, instalment 2 Overdue, plan still Active.
+        var wrongStatePlan = CreatePlanWithDueDate(today);
+        Assert.True(wrongStatePlan.RecordPayment(
+            1, wrongStatePlan.Instalments.First().Amount, now, $"wrong-{Guid.NewGuid():N}").IsSuccess);
+        wrongStatePlan.Instalments.Last().MarkOverdue();
+        Assert.Equal(InstalmentPlanStatus.Active, wrongStatePlan.Status);
+
+        await using (var dbContext = CreateDbContext())
+        {
+            var repository = new InstalmentPlanRepository(dbContext);
+            foreach (var plan in new[] { latePlan, dueTodayPlan, completedPlan, wrongStatePlan })
+            {
+                repository.Add(plan);
+                Assert.True((await repository.SaveChangesAsync(plan, CancellationToken.None)).IsSuccess);
+            }
+        }
+
+        async Task RunProcessorAsync()
+        {
+            using var scope = factory.Services.CreateScope();
+            var processor = scope.ServiceProvider.GetRequiredService<IOverdueInstalmentProcessor>();
+            await processor.ProcessAsync(CancellationToken.None);
+        }
+
+        async Task<Dictionary<Guid, (InstalmentPlanStatus Status, uint[] Versions)>> LoadStateAsync()
+        {
+            await using var checkContext = CreateDbContext();
+            var plans = await checkContext.InstalmentPlans
+                .Include(plan => plan.Instalments)
+                .Where(plan => new[] { latePlan.Id, dueTodayPlan.Id, completedPlan.Id, wrongStatePlan.Id }
+                    .Contains(plan.Id))
+                .ToListAsync();
+
+            return plans.ToDictionary(
+                plan => plan.Id,
+                plan => (plan.Status, plan.Instalments.OrderBy(i => i.Number).Select(i => i.Version).ToArray()));
+        }
+
+        await RunProcessorAsync();
+
+        var afterFirst = await LoadStateAsync();
+        Assert.Equal(InstalmentPlanStatus.Overdue, afterFirst[latePlan.Id].Status);
+        Assert.Equal(InstalmentPlanStatus.Active, afterFirst[dueTodayPlan.Id].Status);
+        Assert.Equal(InstalmentPlanStatus.Completed, afterFirst[completedPlan.Id].Status);
+        Assert.Equal(InstalmentPlanStatus.Overdue, afterFirst[wrongStatePlan.Id].Status);
+
+        await RunProcessorAsync();
+
+        var afterSecond = await LoadStateAsync();
+        Assert.Equal(afterFirst.Keys.OrderBy(id => id), afterSecond.Keys.OrderBy(id => id));
+        foreach (var (planId, state) in afterFirst)
+        {
+            Assert.Equal(state.Status, afterSecond[planId].Status);
+            Assert.Equal(state.Versions, afterSecond[planId].Versions);
+        }
+    }
+
+    private static InstalmentPlan CreatePlanWithDueDate(DateOnly firstDueDate) =>
+        InstalmentPlan.Create(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Money.Create(1000m, "NGN"),
+            2,
+            firstDueDate,
+            DateTimeOffset.UtcNow).Value;
 
     private PaymentsDbContext CreateDbContext() =>
         new(new DbContextOptionsBuilder<PaymentsDbContext>()

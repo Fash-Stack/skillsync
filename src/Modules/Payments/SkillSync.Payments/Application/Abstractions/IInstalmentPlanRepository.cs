@@ -18,4 +18,14 @@ internal interface IInstalmentPlanRepository
     Task<SaveChangesResult> SaveChangesAsync(
         InstalmentPlan plan,
         CancellationToken cancellationToken);
+
+    // Ids of plans the overdue job should look at, in id order after
+    // afterId: unfinished plans with a late Pending instalment, plus
+    // self-healing candidates (an Overdue instalment but plan status
+    // is not Overdue). Completed plans are never returned.
+    Task<IReadOnlyList<Guid>> GetOverdueCandidateIdsAsync(
+        DateOnly today,
+        Guid? afterId,
+        int batchSize,
+        CancellationToken cancellationToken);
 }
