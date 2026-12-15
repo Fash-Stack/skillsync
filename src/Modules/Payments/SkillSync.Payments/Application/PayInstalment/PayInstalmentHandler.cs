@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Options;
+
 using SkillSync.Payments.Application.Abstractions;
 using SkillSync.Payments.Application.Common;
 using SkillSync.Payments.Domain;
@@ -8,7 +10,8 @@ namespace SkillSync.Payments.Application.PayInstalment;
 
 internal sealed class PayInstalmentHandler(
     IInstalmentPlanRepository repository,
-    IPaymentGateway paymentGateway)
+    IPaymentGateway paymentGateway,
+    IOptions<PaymentsOptions> options)
     : ICommandHandler<PayInstalmentCommand, PayInstalmentResponse>
 {
     public async Task<Result<PayInstalmentResponse>> Handle(
@@ -21,6 +24,12 @@ internal sealed class PayInstalmentHandler(
         {
             return Result.Failure<PayInstalmentResponse>(
                 PaymentsApplicationErrors.PlanNotFound);
+        }
+
+        if (!options.Value.SupportsCurrency(plan.TotalPrice.Currency))
+        {
+            return Result.Failure<PayInstalmentResponse>(
+                PaymentsApplicationErrors.UnsupportedCurrency);
         }
 
         var instalment = plan.Instalments

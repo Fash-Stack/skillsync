@@ -8,7 +8,7 @@ internal interface IPaymentGateway
         PaymentLinkRequest request,
         CancellationToken cancellationToken);
 
-    bool VerifyWebhookSignature(
+    WebhookSignatureResult VerifyWebhookSignature(
         byte[] rawBody,
         string? paystackSignature,
         string? legacySignature,

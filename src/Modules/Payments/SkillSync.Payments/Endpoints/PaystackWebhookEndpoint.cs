@@ -18,10 +18,10 @@ internal static class PaystackWebhookEndpoint
 {
     private const int MaxBodyBytes = 1_000_000;
 
-    private static readonly Action<ILogger, Exception?> InvalidSignature = LoggerMessage.Define(
+    private static readonly Action<ILogger, string, Exception?> InvalidSignature = LoggerMessage.Define<string>(
         LogLevel.Warning,
         new EventId(1, "PaystackWebhookInvalidSignature"),
-        "Paystack webhook signature verification failed.");
+        "Paystack webhook signature verification failed: {Reason}.");
 
     private static readonly Action<ILogger, string, string, Exception?> Ignored = LoggerMessage.Define<string, string>(
         LogLevel.Warning,
@@ -65,15 +65,15 @@ internal static class PaystackWebhookEndpoint
             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
 
-        var verified = paymentGateway.VerifyWebhookSignature(
+        var signatureResult = paymentGateway.VerifyWebhookSignature(
             rawBody,
             HeaderValue(request, "Paystack-Signature"),
             HeaderValue(request, "X-Paystack-Signature"),
             timeProvider.GetUtcNow());
 
-        if (!verified)
+        if (signatureResult != WebhookSignatureResult.Valid)
         {
-            InvalidSignature(logger, null);
+            InvalidSignature(logger, DescribeSignatureFailure(signatureResult), null);
 
             return Results.StatusCode(StatusCodes.Status401Unauthorized);
         }
@@ -177,6 +177,15 @@ internal static class PaystackWebhookEndpoint
             return Results.StatusCode(StatusCodes.Status500InternalServerError);
         }
     }
+
+    private static string DescribeSignatureFailure(WebhookSignatureResult result) =>
+        result switch
+        {
+            WebhookSignatureResult.MissingHeader => "no signature header",
+            WebhookSignatureResult.MalformedHeader => "malformed header",
+            WebhookSignatureResult.TimestampTooOld => "timestamp too old",
+            _ => "no matching signature"
+        };
 
     private static async Task<byte[]?> ReadBodyAsync(
         HttpRequest request,

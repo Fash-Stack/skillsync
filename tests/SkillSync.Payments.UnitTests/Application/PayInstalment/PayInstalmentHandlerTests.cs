@@ -1,4 +1,7 @@
+using Microsoft.Extensions.Options;
+
 using SkillSync.Payments.Application;
+using SkillSync.Payments.Application.Common;
 using SkillSync.Payments.Application.PayInstalment;
 using SkillSync.Payments.Domain;
 using SkillSync.Payments.UnitTests.Application.Fakes;
@@ -14,7 +17,7 @@ public class PayInstalmentHandlerTests
     private readonly FakePaymentGateway _gateway = new();
 
     private PayInstalmentHandler CreateHandler() =>
-        new(_repository, _gateway);
+        new(_repository, _gateway, Options.Create(new PaymentsOptions()));
 
     [Fact]
     public async Task Owner_pays_the_next_unpaid_instalment()
@@ -133,6 +136,22 @@ public class PayInstalmentHandlerTests
     }
 
     [Fact]
+    public async Task Unsupported_plan_currency_is_refused_before_calling_gateway()
+    {
+        var plan = CreatePlan(parts: 2, currency: "USD");
+        _repository.Seed(plan);
+
+        var result = await CreateHandler().Handle(
+            Command(plan.StudentId, plan.Id, instalmentNumber: 1),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentsApplicationErrors.UnsupportedCurrency, result.Error);
+        Assert.Empty(_gateway.Requests);
+        Assert.Equal(0, _repository.SaveCount);
+    }
+
+    [Fact]
     public async Task Gateway_failure_is_returned_without_saving()
     {
         var plan = CreatePlan(parts: 2);
@@ -184,12 +203,12 @@ public class PayInstalmentHandlerTests
         Assert.True(result.IsSuccess);
     }
 
-    private static InstalmentPlan CreatePlan(int parts)
+    private static InstalmentPlan CreatePlan(int parts, string currency = "NGN")
     {
         var plan = InstalmentPlan.Create(
             Guid.NewGuid(),
             Guid.NewGuid(),
-            Money.Create(1200m, "NGN"),
+            Money.Create(1200m, currency),
             parts,
             new DateOnly(2026, 1, 1),
             UtcNow);

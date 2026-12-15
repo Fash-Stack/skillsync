@@ -44,6 +44,10 @@ internal static class PaymentsApplicationErrors
         "Payments.InvalidCurrency",
         "The currency must be a three-letter ISO 4217 code.");
 
+    public static readonly DomainError UnsupportedCurrency = DomainError.Validation(
+        "Payments.UnsupportedCurrency",
+        "This currency is not supported for payments.");
+
     public static readonly DomainError InvalidReference = DomainError.Validation(
         "Payments.InvalidReference",
         "A provider reference is required.");

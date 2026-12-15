@@ -44,6 +44,7 @@ public class PaystackGatewayTests
         var root = document.RootElement;
 
         Assert.Equal("50025", root.GetProperty("amount").GetString());
+        Assert.Equal("NGN", root.GetProperty("currency").GetString());
         Assert.Equal("student@example.com", root.GetProperty("email").GetString());
         Assert.Equal("ref-1", root.GetProperty("reference").GetString());
         Assert.Equal(PlanId, root.GetProperty("metadata").GetProperty("planId").GetGuid());
@@ -173,7 +174,9 @@ public class PaystackGatewayTests
         var now = DateTimeOffset.FromUnixTimeSeconds(1_760_270_400);
         var header = SigningHeader(rawBody, now.ToUnixTimeSeconds(), "whsec_test_secret");
 
-        Assert.True(gateway.VerifyWebhookSignature(rawBody, header, null, now));
+        Assert.Equal(
+            WebhookSignatureResult.Valid,
+            gateway.VerifyWebhookSignature(rawBody, header, null, now));
     }
 
     private static string SigningHeader(byte[] rawBody, long timestamp, string secret)

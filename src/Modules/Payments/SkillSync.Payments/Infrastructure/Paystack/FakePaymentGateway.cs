@@ -19,7 +19,7 @@ internal sealed class FakePaymentGateway(IOptions<PaystackOptions> options) : IP
                 request.Reference)));
     }
 
-    public bool VerifyWebhookSignature(
+    public WebhookSignatureResult VerifyWebhookSignature(
         byte[] rawBody,
         string? paystackSignature,
         string? legacySignature,

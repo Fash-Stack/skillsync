@@ -1,5 +1,9 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
 using SkillSync.Catalogue.Contracts;
 using SkillSync.Payments.Application;
+using SkillSync.Payments.Application.Common;
 using SkillSync.Payments.Application.StartInstalmentPlan;
 using SkillSync.Payments.Domain;
 using SkillSync.Payments.UnitTests.Application.Fakes;
@@ -15,9 +19,16 @@ public class StartInstalmentPlanHandlerTests
     private readonly FakeInstalmentPlanRepository _repository = new();
     private readonly FakePaymentGateway _gateway = new();
     private readonly FakeTimeProvider _timeProvider = new(UtcNow);
+    private PaymentsOptions _options = new();
 
     private StartInstalmentPlanHandler CreateHandler() =>
-        new(_catalogue, _repository, _gateway, _timeProvider);
+        new(
+            _catalogue,
+            _repository,
+            _gateway,
+            _timeProvider,
+            Options.Create(_options),
+            NullLogger<StartInstalmentPlanHandler>.Instance);
 
     private static CourseSummary Course(
         Guid courseId,
@@ -165,6 +176,7 @@ public class StartInstalmentPlanHandlerTests
     {
         var courseId = Guid.NewGuid();
         _catalogue.Add(Course(courseId, currency: "usd"));
+        _options = new PaymentsOptions { SupportedCurrencies = ["NGN", "USD"] };
 
         var command = new StartInstalmentPlanCommand(
             Guid.NewGuid(),
@@ -180,6 +192,91 @@ public class StartInstalmentPlanHandlerTests
         var savedPlan = await _repository.GetAsync(result.Value.PlanId, CancellationToken.None);
         Assert.NotNull(savedPlan);
         Assert.Equal("USD", savedPlan.TotalPrice.Currency);
+    }
+
+    [Fact]
+    public async Task Unsupported_course_currency_is_refused_before_saving_or_calling_gateway()
+    {
+        var courseId = Guid.NewGuid();
+        _catalogue.Add(Course(courseId, currency: "USD"));
+
+        var command = new StartInstalmentPlanCommand(
+            Guid.NewGuid(),
+            "student@example.com",
+            courseId,
+            2,
+            new DateOnly(2026, 1, 1));
+
+        var result = await CreateHandler().Handle(command, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentsApplicationErrors.UnsupportedCurrency, result.Error);
+        Assert.Equal(0, _repository.SaveCount);
+        Assert.Empty(_gateway.Requests);
+    }
+
+    [Fact]
+    public async Task Reused_plan_with_unsupported_currency_is_refused()
+    {
+        var studentId = Guid.NewGuid();
+        var courseId = Guid.NewGuid();
+        _catalogue.Add(Course(courseId, currency: "USD"));
+
+        _repository.Seed(CreatePlan(studentId, courseId, parts: 2));
+
+        var command = new StartInstalmentPlanCommand(
+            studentId,
+            "student@example.com",
+            courseId,
+            2,
+            new DateOnly(2026, 1, 1));
+
+        var result = await CreateHandler().Handle(command, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentsApplicationErrors.UnsupportedCurrency, result.Error);
+        Assert.Empty(_gateway.Requests);
+    }
+
+    [Fact]
+    public async Task Course_price_above_the_configured_limit_is_refused()
+    {
+        var courseId = Guid.NewGuid();
+        _catalogue.Add(Course(courseId, price: 10_000_001));
+        _options = new PaymentsOptions { MaxCoursePrice = 10_000_000 };
+
+        var command = new StartInstalmentPlanCommand(
+            Guid.NewGuid(),
+            "student@example.com",
+            courseId,
+            2,
+            new DateOnly(2026, 1, 1));
+
+        var result = await CreateHandler().Handle(command, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentsApplicationErrors.InvalidAmount, result.Error);
+        Assert.Equal(0, _repository.SaveCount);
+        Assert.Empty(_gateway.Requests);
+    }
+
+    [Fact]
+    public async Task Course_price_at_the_configured_limit_is_accepted()
+    {
+        var courseId = Guid.NewGuid();
+        _catalogue.Add(Course(courseId, price: 10_000_000));
+        _options = new PaymentsOptions { MaxCoursePrice = 10_000_000 };
+
+        var command = new StartInstalmentPlanCommand(
+            Guid.NewGuid(),
+            "student@example.com",
+            courseId,
+            2,
+            new DateOnly(2026, 1, 1));
+
+        var result = await CreateHandler().Handle(command, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
     }
 
     [Fact]

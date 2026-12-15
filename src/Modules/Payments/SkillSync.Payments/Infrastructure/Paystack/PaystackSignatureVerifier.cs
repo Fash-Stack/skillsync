@@ -2,13 +2,15 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
+using SkillSync.Payments.Application.Abstractions;
+
 namespace SkillSync.Payments.Infrastructure.Paystack;
 
 internal static class PaystackSignatureVerifier
 {
     private const long ToleranceSeconds = 300;
 
-    public static bool Verify(
+    public static WebhookSignatureResult Verify(
         byte[] rawBody,
         string? paystackSignature,
         string? legacySignature,
@@ -25,13 +27,13 @@ internal static class PaystackSignatureVerifier
 
         if (string.IsNullOrWhiteSpace(secretKey))
         {
-            return false;
+            return WebhookSignatureResult.NoMatchingSignature;
         }
 
         return VerifyLegacy(rawBody, legacySignature, secretKey);
     }
 
-    internal static bool VerifySigningSecret(
+    internal static WebhookSignatureResult VerifySigningSecret(
         byte[] rawBody,
         string? header,
         string secret,
@@ -42,7 +44,7 @@ internal static class PaystackSignatureVerifier
 
         if (string.IsNullOrWhiteSpace(header))
         {
-            return false;
+            return WebhookSignatureResult.MissingHeader;
         }
 
         string? timestampText = null;
@@ -67,7 +69,7 @@ internal static class PaystackSignatureVerifier
                     !IsAllDigits(value) ||
                     !long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out timestamp))
                 {
-                    return false;
+                    return WebhookSignatureResult.MalformedHeader;
                 }
 
                 timestampText = value;
@@ -92,14 +94,14 @@ internal static class PaystackSignatureVerifier
 
         if (timestampText is null || signatures.Count == 0)
         {
-            return false;
+            return WebhookSignatureResult.MalformedHeader;
         }
 
         var nowUnix = nowUtc.ToUnixTimeSeconds();
 
         if (Math.Abs(nowUnix - timestamp) > ToleranceSeconds)
         {
-            return false;
+            return WebhookSignatureResult.TimestampTooOld;
         }
 
         var prefix = Encoding.UTF8.GetBytes(timestampText + ".");
@@ -117,29 +119,38 @@ internal static class PaystackSignatureVerifier
         {
             if (CryptographicOperations.FixedTimeEquals(expected, signature))
             {
-                return true;
+                return WebhookSignatureResult.Valid;
             }
         }
 
-        return false;
+        return WebhookSignatureResult.NoMatchingSignature;
     }
 
-    internal static bool VerifyLegacy(byte[] rawBody, string? header, string secretKey)
+    internal static WebhookSignatureResult VerifyLegacy(
+        byte[] rawBody,
+        string? header,
+        string secretKey)
     {
         ArgumentNullException.ThrowIfNull(rawBody);
         ArgumentException.ThrowIfNullOrWhiteSpace(secretKey);
 
-        if (string.IsNullOrWhiteSpace(header) ||
-            !TryDecodeSha512Hex(header.Trim(), out var received))
+        if (string.IsNullOrWhiteSpace(header))
         {
-            return false;
+            return WebhookSignatureResult.MissingHeader;
+        }
+
+        if (!TryDecodeSha512Hex(header.Trim(), out var received))
+        {
+            return WebhookSignatureResult.MalformedHeader;
         }
 
         using var hmac = new HMACSHA512(Encoding.UTF8.GetBytes(secretKey));
 
         var expected = hmac.ComputeHash(rawBody);
 
-        return CryptographicOperations.FixedTimeEquals(expected, received);
+        return CryptographicOperations.FixedTimeEquals(expected, received)
+            ? WebhookSignatureResult.Valid
+            : WebhookSignatureResult.NoMatchingSignature;
     }
 
     private static bool IsAllDigits(string value) =>

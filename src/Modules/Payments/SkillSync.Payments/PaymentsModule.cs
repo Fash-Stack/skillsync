@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 using SkillSync.Payments.Application.Abstractions;
+using SkillSync.Payments.Application.Common;
 using SkillSync.Payments.Application.GetMyInstalments;
 using SkillSync.Payments.Application.PayInstalment;
 using SkillSync.Payments.Application.RecordPayment;
@@ -43,6 +44,9 @@ public static class PaymentsModule
         var connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException(
                 "Database connection string 'DefaultConnection' is missing.");
+
+        services.Configure<PaymentsOptions>(
+            configuration.GetSection(PaymentsOptions.SectionName));
 
         services.AddScoped<IOutboxProcessor, OutboxProcessor>();
 

@@ -52,6 +52,7 @@ internal sealed class PaystackGateway(
         var payload = new Dictionary<string, object?>
         {
             ["amount"] = kobo.ToString(CultureInfo.InvariantCulture),
+            ["currency"] = request.Amount.Currency,
             ["email"] = request.Email,
             ["reference"] = request.Reference,
             ["metadata"] = new Dictionary<string, object?>
@@ -131,7 +132,7 @@ internal sealed class PaystackGateway(
         }
     }
 
-    public bool VerifyWebhookSignature(
+    public WebhookSignatureResult VerifyWebhookSignature(
         byte[] rawBody,
         string? paystackSignature,
         string? legacySignature,

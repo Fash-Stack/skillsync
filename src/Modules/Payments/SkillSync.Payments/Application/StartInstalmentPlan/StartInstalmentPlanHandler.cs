@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
 using SkillSync.Catalogue.Contracts;
 using SkillSync.Payments.Application.Abstractions;
 using SkillSync.Payments.Application.Common;
@@ -11,9 +14,17 @@ internal sealed class StartInstalmentPlanHandler(
     ICatalogueApi catalogueApi,
     IInstalmentPlanRepository repository,
     IPaymentGateway paymentGateway,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IOptions<PaymentsOptions> options,
+    ILogger<StartInstalmentPlanHandler> logger)
     : ICommandHandler<StartInstalmentPlanCommand, StartInstalmentPlanResponse>
 {
+    private static readonly Action<ILogger, Guid, long, long, Exception?> CoursePriceAboveLimit =
+        LoggerMessage.Define<Guid, long, long>(
+            LogLevel.Warning,
+            new EventId(1, "CoursePriceAboveLimit"),
+            "Course {CourseId} has price {Price}, above the configured limit {MaxPrice}.");
+
     public async Task<Result<StartInstalmentPlanResponse>> Handle(
         StartInstalmentPlanCommand command,
         CancellationToken cancellationToken)
@@ -26,6 +37,18 @@ internal sealed class StartInstalmentPlanHandler(
         {
             return Result.Failure<StartInstalmentPlanResponse>(
                 PaymentsApplicationErrors.CourseNotFound);
+        }
+
+        if (!Money.IsValidCurrency(course.Currency))
+        {
+            return Result.Failure<StartInstalmentPlanResponse>(
+                PaymentsApplicationErrors.InvalidCurrency);
+        }
+
+        if (!options.Value.SupportsCurrency(course.Currency))
+        {
+            return Result.Failure<StartInstalmentPlanResponse>(
+                PaymentsApplicationErrors.UnsupportedCurrency);
         }
 
         var existing = await repository.GetUnfinishedPlanAsync(
@@ -49,14 +72,21 @@ internal sealed class StartInstalmentPlanHandler(
         }
         else
         {
-            if (!Money.IsValidCurrency(course.Currency))
-            {
-                return Result.Failure<StartInstalmentPlanResponse>(
-                    PaymentsApplicationErrors.InvalidCurrency);
-            }
-
             if (course.Price < 0)
             {
+                return Result.Failure<StartInstalmentPlanResponse>(
+                    PaymentsApplicationErrors.InvalidAmount);
+            }
+
+            if (course.Price > options.Value.MaxCoursePrice)
+            {
+                CoursePriceAboveLimit(
+                    logger,
+                    course.Id,
+                    course.Price,
+                    options.Value.MaxCoursePrice,
+                    null);
+
                 return Result.Failure<StartInstalmentPlanResponse>(
                     PaymentsApplicationErrors.InvalidAmount);
             }

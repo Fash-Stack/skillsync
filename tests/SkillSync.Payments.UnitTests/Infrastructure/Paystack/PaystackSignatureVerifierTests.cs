@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
+using SkillSync.Payments.Application.Abstractions;
 using SkillSync.Payments.Infrastructure.Paystack;
 
 namespace SkillSync.Payments.UnitTests.Infrastructure.Paystack;
@@ -32,42 +33,30 @@ public class PaystackSignatureVerifierTests
     private static string Header(long timestamp, string secret) =>
         $"t={timestamp},v1=whk_1:{Sign(timestamp, secret, RawBody)}";
 
+    private static WebhookSignatureResult VerifySigningSecret(string? header) =>
+        PaystackSignatureVerifier.Verify(
+            RawBody,
+            header,
+            null,
+            SigningSecret,
+            SecretKey,
+            Now);
+
     [Fact]
     public void Valid_signing_secret_signature_passes()
     {
-        var result = PaystackSignatureVerifier.Verify(
-            RawBody,
-            Header(Now.ToUnixTimeSeconds(), SigningSecret),
-            null,
-            SigningSecret,
-            SecretKey,
-            Now);
+        var result = VerifySigningSecret(Header(Now.ToUnixTimeSeconds(), SigningSecret));
 
-        Assert.True(result);
+        Assert.Equal(WebhookSignatureResult.Valid, result);
     }
 
     [Fact]
-    public void Bad_signature_fails()
+    public void Docs_example_header_shape_is_accepted()
     {
-        var badHex = new string('a', 128);
+        var timestamp = Now.ToUnixTimeSeconds();
+        var signature = Sign(timestamp, SigningSecret, RawBody);
+        var header = $"t={timestamp},v1=whk_3f9a1c2e:{signature}";
 
-        var result = PaystackSignatureVerifier.Verify(
-            RawBody,
-            $"t={Now.ToUnixTimeSeconds()},v1=whk_1:{badHex}",
-            null,
-            SigningSecret,
-            SecretKey,
-            Now);
-
-        Assert.False(result);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void Missing_header_fails(string? header)
-    {
         var result = PaystackSignatureVerifier.Verify(
             RawBody,
             header,
@@ -76,7 +65,40 @@ public class PaystackSignatureVerifierTests
             SecretKey,
             Now);
 
-        Assert.False(result);
+        Assert.Equal(WebhookSignatureResult.Valid, result);
+    }
+
+    [Fact]
+    public void Bad_signature_fails()
+    {
+        var badHex = new string('a', 128);
+
+        var result = VerifySigningSecret($"t={Now.ToUnixTimeSeconds()},v1=whk_1:{badHex}");
+
+        Assert.Equal(WebhookSignatureResult.NoMatchingSignature, result);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Missing_header_fails(string? header)
+    {
+        var result = VerifySigningSecret(header);
+
+        Assert.Equal(WebhookSignatureResult.MissingHeader, result);
+    }
+
+    [Theory]
+    [InlineData("not-a-signature")]
+    [InlineData("t=abc,v1=whk_1::")]
+    [InlineData("t=1,t=2,v1=whk_1:")]
+    [InlineData("t=1760270400")]
+    public void Malformed_header_fails(string header)
+    {
+        var result = VerifySigningSecret(header);
+
+        Assert.Equal(WebhookSignatureResult.MalformedHeader, result);
     }
 
     [Theory]
@@ -86,15 +108,9 @@ public class PaystackSignatureVerifierTests
     {
         var timestamp = Now.ToUnixTimeSeconds() + offsetSeconds;
 
-        var result = PaystackSignatureVerifier.Verify(
-            RawBody,
-            Header(timestamp, SigningSecret),
-            null,
-            SigningSecret,
-            SecretKey,
-            Now);
+        var result = VerifySigningSecret(Header(timestamp, SigningSecret));
 
-        Assert.False(result);
+        Assert.Equal(WebhookSignatureResult.TimestampTooOld, result);
     }
 
     [Fact]
@@ -102,15 +118,9 @@ public class PaystackSignatureVerifierTests
     {
         var timestamp = Now.ToUnixTimeSeconds() - 300;
 
-        var result = PaystackSignatureVerifier.Verify(
-            RawBody,
-            Header(timestamp, SigningSecret),
-            null,
-            SigningSecret,
-            SecretKey,
-            Now);
+        var result = VerifySigningSecret(Header(timestamp, SigningSecret));
 
-        Assert.True(result);
+        Assert.Equal(WebhookSignatureResult.Valid, result);
     }
 
     [Fact]
@@ -121,15 +131,9 @@ public class PaystackSignatureVerifierTests
             $"t={Now.ToUnixTimeSeconds()},v1=whk_old:{badHex}," +
             $"v1=whk_new:{Sign(Now.ToUnixTimeSeconds(), SigningSecret, RawBody)}";
 
-        var result = PaystackSignatureVerifier.Verify(
-            RawBody,
-            header,
-            null,
-            SigningSecret,
-            SecretKey,
-            Now);
+        var result = VerifySigningSecret(header);
 
-        Assert.True(result);
+        Assert.Equal(WebhookSignatureResult.Valid, result);
     }
 
     [Fact]
@@ -146,7 +150,7 @@ public class PaystackSignatureVerifierTests
             SecretKey,
             Now);
 
-        Assert.False(result);
+        Assert.Equal(WebhookSignatureResult.MissingHeader, result);
     }
 
     [Fact]
@@ -163,7 +167,7 @@ public class PaystackSignatureVerifierTests
             SecretKey,
             Now);
 
-        Assert.True(result);
+        Assert.Equal(WebhookSignatureResult.Valid, result);
     }
 
     [Fact]
@@ -177,7 +181,21 @@ public class PaystackSignatureVerifierTests
             SecretKey,
             Now);
 
-        Assert.False(result);
+        Assert.Equal(WebhookSignatureResult.NoMatchingSignature, result);
+    }
+
+    [Fact]
+    public void Legacy_missing_header_fails()
+    {
+        var result = PaystackSignatureVerifier.Verify(
+            RawBody,
+            null,
+            null,
+            null,
+            SecretKey,
+            Now);
+
+        Assert.Equal(WebhookSignatureResult.MissingHeader, result);
     }
 
     [Fact]
@@ -191,7 +209,7 @@ public class PaystackSignatureVerifierTests
             null,
             Now);
 
-        Assert.False(result);
+        Assert.Equal(WebhookSignatureResult.NoMatchingSignature, result);
     }
 
     [Fact]
@@ -208,6 +226,6 @@ public class PaystackSignatureVerifierTests
             SecretKey,
             Now);
 
-        Assert.False(result);
+        Assert.Equal(WebhookSignatureResult.NoMatchingSignature, result);
     }
 }
