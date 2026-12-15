@@ -5,6 +5,7 @@ namespace SkillSync.Catalogue.Domain;
 // Allowed video status moves (a lesson never moves backwards):
 //   None      -> Uploading  (StartUpload)
 //   Failed    -> Uploading  (StartUpload, a new upload attempt)
+//   Uploading -> Uploading  (StartUpload, restart after an abandoned upload)
 //   Uploading -> Processing (AssignAsset, video.upload.asset_created)
 //   Uploading -> Ready      (MarkReady, video.asset.ready arrived first)
 //   Uploading -> Failed     (MarkFailed)
@@ -67,7 +68,7 @@ internal sealed class Lesson
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(uploadId);
 
-        if (VideoStatus is not (VideoStatus.None or VideoStatus.Failed))
+        if (VideoStatus is not (VideoStatus.None or VideoStatus.Failed or VideoStatus.Uploading))
             return Result.Failure(CatalogueErrors.InvalidVideoStatusMove);
 
         VideoUploadId = uploadId.Trim();

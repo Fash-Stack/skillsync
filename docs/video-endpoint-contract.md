@@ -19,7 +19,19 @@ message (see `ResultExtensions`).
 - Errors: `400` invalid file type/size (`Catalogue.InvalidVideoFileType`,
   `Catalogue.VideoFileTooLarge`), `401` no/invalid token, `403` not owner,
   `404` course/lesson not found or lesson is not a video lesson,
-  `409` course not Draft or video already uploading/processing/ready.
+  `409` course not Draft, or video is `Processing` or `Ready`.
+- You can call this again while the video is `Uploading` (for example after
+  the user cancelled or left the page), and after `Failed`.
+  - The new `uploadId` replaces the old one on the lesson, and the old
+    asset/playback ids are cleared.
+  - Webhook events that belong to an older upload id are ignored
+    (`200`, no change). For asset events without an upload id, an event
+    whose asset id differs from the lesson's asset id is ignored too.
+    Limit: if the lesson has no asset id yet and the event has neither an
+    upload id nor a known asset id, an old event cannot be told apart.
+  - The API tries to cancel the old Mux upload after saving the new one.
+    Cancelling only works while the old upload is still waiting; if it
+    fails (for example `403`), you still get the new link.
 
 ## 2. Lesson video status (for the upload UI)
 
@@ -51,8 +63,11 @@ UI polling note:
   lesson is `Uploading` or `Processing`.
 - Stop polling when the lesson is `Ready`, `Failed`, or `None`.
 - Never expect `Ready` to go backwards.
-- After `Failed`, the owner can request a new upload link (step 1)
-  to restart.
+- After `Failed`, or when a lesson stays `Uploading` with nobody
+  uploading, the owner can request a new upload link (step 1) to restart.
+- A lesson that stays `Uploading` is checked by the reconciliation job
+  after 30 minutes: if Mux no longer knows the upload (`404`) or the upload
+  timed out (Mux default: 1 hour), the lesson becomes `Failed`.
 
 ## 3. Free preview playback (public)
 

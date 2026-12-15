@@ -34,7 +34,7 @@ public class LessonVideoTests
         return lesson;
     }
 
-    // StartUpload (None/Failed -> Uploading)
+    // StartUpload (None/Failed/Uploading -> Uploading)
 
     [Fact]
     public void StartUpload_WhenNone_StartsUploading()
@@ -70,14 +70,17 @@ public class LessonVideoTests
     }
 
     [Fact]
-    public void StartUpload_WhenUploading_ReturnsInvalidVideoStatusMove()
+    public void StartUpload_WhenUploading_RestartsWithNewUploadId()
     {
         var lesson = Upload();
-        var result = lesson.StartUpload("mux-upload-1");
 
-        Assert.True(result.IsFailure);
-        Assert.Equal(CatalogueErrors.InvalidVideoStatusMove, result.Error);
+        var result = lesson.StartUpload("mux-upload-2");
+
+        Assert.True(result.IsSuccess);
         Assert.Equal(VideoStatus.Uploading, lesson.VideoStatus);
+        Assert.Equal("mux-upload-2", lesson.VideoUploadId);
+        Assert.Null(lesson.VideoAssetId);
+        Assert.Null(lesson.VideoPlaybackId);
     }
 
     [Fact]

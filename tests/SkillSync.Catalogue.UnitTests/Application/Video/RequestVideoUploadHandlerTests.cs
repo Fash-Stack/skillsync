@@ -1,6 +1,7 @@
-using NSubstitute;
-
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+
+using NSubstitute;
 
 using SkillSync.Catalogue.Application.Abstractions;
 using SkillSync.Catalogue.Application.Video;
@@ -191,6 +192,126 @@ public class RequestVideoUploadHandlerTests
         Assert.Null(lesson.VideoAssetId);
     }
 
+    [Fact]
+    public async Task Handle_WhenUploading_ReturnsNewLinkSavesNewIdAndCancelsOldUpload()
+    {
+        var instructorId = Guid.NewGuid();
+        var course = DraftWithVideoLesson(instructorId, out var lesson);
+
+        Assert.True(course.AttachVideoAsset(lesson.Id, "mux-upload-old").IsSuccess);
+        _videoService.NextUploadId = "mux-upload-new";
+
+        _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new RequestVideoUploadCommand(course.Id, lesson.Id, instructorId, "video/mp4", 1000),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("mux-upload-new", result.Value.UploadId);
+        Assert.Equal(VideoStatus.Uploading, lesson.VideoStatus);
+        Assert.Equal("mux-upload-new", lesson.VideoUploadId);
+        Assert.Equal("mux-upload-old", Assert.Single(_videoService.CancelledUploadIds));
+
+        await _repository.Received(1)
+            .SaveChangesAsync(course, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenCancelReturns403_NewUploadStillSucceeds()
+    {
+        var instructorId = Guid.NewGuid();
+        var course = DraftWithVideoLesson(instructorId, out var lesson);
+
+        Assert.True(course.AttachVideoAsset(lesson.Id, "mux-upload-old").IsSuccess);
+        _videoService.NextUploadId = "mux-upload-new";
+        _videoService.CancelFailure = DomainError.Problem(
+            "Catalogue.VideoProviderError",
+            "The video provider returned status 403.");
+
+        _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new RequestVideoUploadCommand(course.Id, lesson.Id, instructorId, "video/mp4", 1000),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("mux-upload-new", lesson.VideoUploadId);
+        Assert.Equal("mux-upload-old", Assert.Single(_videoService.CancelledUploadIds));
+
+        await _repository.Received(1)
+            .SaveChangesAsync(course, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenSaveFails_DoesNotCancelOldUpload()
+    {
+        var instructorId = Guid.NewGuid();
+        var course = DraftWithVideoLesson(instructorId, out var lesson);
+
+        Assert.True(course.AttachVideoAsset(lesson.Id, "mux-upload-old").IsSuccess);
+        _videoService.NextUploadId = "mux-upload-new";
+
+        _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
+        _repository
+            .SaveChangesAsync(Arg.Any<Course>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Failure(CatalogueErrors.TemporaryWebhookFailure));
+
+        var result = await CreateHandler().Handle(
+            new RequestVideoUploadCommand(course.Id, lesson.Id, instructorId, "video/mp4", 1000),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Empty(_videoService.CancelledUploadIds);
+    }
+
+    [Fact]
+    public async Task Handle_WhenProcessing_ReturnsInvalidVideoStatusMove()
+    {
+        var instructorId = Guid.NewGuid();
+        var course = DraftWithVideoLesson(instructorId, out var lesson);
+
+        Assert.True(course.AttachVideoAsset(lesson.Id, "mux-upload-1").IsSuccess);
+        Assert.True(course.ApplyVideoAssetCreated(lesson.Id, "mux-asset-1", "mux-playback-1").IsSuccess);
+
+        _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new RequestVideoUploadCommand(course.Id, lesson.Id, instructorId, "video/mp4", 1000),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.InvalidVideoStatusMove, result.Error);
+        Assert.Equal(VideoStatus.Processing, lesson.VideoStatus);
+
+        await _repository.DidNotReceive()
+            .SaveChangesAsync(Arg.Any<Course>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenReady_ReturnsInvalidVideoStatusMove()
+    {
+        var instructorId = Guid.NewGuid();
+        var course = DraftWithVideoLesson(instructorId, out var lesson);
+
+        Assert.True(course.AttachVideoAsset(lesson.Id, "mux-upload-1").IsSuccess);
+        Assert.True(course.ApplyVideoAssetCreated(lesson.Id, "mux-asset-1", "mux-playback-1").IsSuccess);
+        Assert.True(course.MarkVideoReady(lesson.Id, "mux-asset-1", "mux-playback-1", 600, 1).IsSuccess);
+
+        _repository.GetAsync(course.Id, Arg.Any<CancellationToken>()).Returns(course);
+
+        var result = await CreateHandler().Handle(
+            new RequestVideoUploadCommand(course.Id, lesson.Id, instructorId, "video/mp4", 1000),
+            CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CatalogueErrors.InvalidVideoStatusMove, result.Error);
+        Assert.Equal(VideoStatus.Ready, lesson.VideoStatus);
+
+        await _repository.DidNotReceive()
+            .SaveChangesAsync(Arg.Any<Course>(), Arg.Any<CancellationToken>());
+    }
+
     private static Course DraftWithVideoLesson(Guid instructorId, out Lesson lesson)
     {
         var course = Course.Create(
@@ -221,5 +342,9 @@ public class RequestVideoUploadHandlerTests
     }
 
     private RequestVideoUploadHandler CreateHandler() =>
-        new(_repository, _videoService, Options.Create(new VideoOptions()));
+        new(
+            _repository,
+            _videoService,
+            Options.Create(new VideoOptions()),
+            NullLogger<RequestVideoUploadHandler>.Instance);
 }

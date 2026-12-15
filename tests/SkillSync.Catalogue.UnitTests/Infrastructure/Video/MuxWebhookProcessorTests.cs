@@ -89,6 +89,21 @@ public class MuxWebhookProcessorTests
     }
 
     [Fact]
+    public async Task ProcessAsync_WithAssetReadyEvent_KeepsTheUploadId()
+    {
+        var lessonId = Guid.NewGuid();
+        var body = $$$"""{"type":"video.asset.ready","data":{"id":"asset123","upload_id":"upload123","passthrough":"{{{lessonId}}}","duration":12.5,"playback_ids":[{"id":"playback123","policy":"public"}]}}""";
+        var processor = CreateProcessor();
+
+        var result = await processor.ProcessAsync(HeaderFor(body), body, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(VideoWebhookAction.Ready, result.Value.Action);
+        Assert.Equal("upload123", result.Value.UploadId);
+        Assert.Equal("asset123", result.Value.AssetId);
+    }
+
+    [Fact]
     public async Task ProcessAsync_WithAssetCreatedEvent_ReturnsAssetCreatedWithUploadAndAssetIds()
     {
         var lessonId = Guid.NewGuid();

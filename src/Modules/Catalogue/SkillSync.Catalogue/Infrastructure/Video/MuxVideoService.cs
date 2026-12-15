@@ -109,6 +109,11 @@ internal sealed class MuxVideoService(
 
         var response = await httpClient.GetAsync($"video/v1/uploads/{Uri.EscapeDataString(uploadId)}", cancellationToken);
 
+        // A 404 means the upload no longer exists, so the lesson can never finish.
+        // Report it as Failed so reconciliation frees the lesson for a new upload.
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return Result.Success(new VideoAssetState(VideoAssetStateKind.Failed, null, null, null, null));
+
         if (!response.IsSuccessStatusCode)
             return Result.Failure<VideoAssetState>(CatalogueErrors.VideoNotFound);
 
@@ -134,6 +139,24 @@ internal sealed class MuxVideoService(
         return assetStatus.IsSuccess
             ? assetStatus
             : Result.Success(new VideoAssetState(VideoAssetStateKind.Processing, null, null, null, assetId));
+    }
+
+    // Mux only cancels an upload that is still waiting; otherwise it returns 403.
+    // Callers treat any failure as non-fatal.
+    public async Task<Result> CancelUploadAsync(string uploadId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(uploadId))
+            return Result.Failure(CatalogueErrors.VideoNotFound);
+
+        var response = await httpClient.PutAsync(
+            $"video/v1/uploads/{Uri.EscapeDataString(uploadId)}/cancel",
+            null,
+            cancellationToken);
+
+        if (response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return Result.Success();
+
+        return VideoProviderFailure(response);
     }
 
     public async Task<Result> DeleteVideoAsync(string assetId, CancellationToken cancellationToken)

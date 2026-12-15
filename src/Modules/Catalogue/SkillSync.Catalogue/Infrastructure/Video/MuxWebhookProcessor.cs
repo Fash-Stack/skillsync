@@ -60,10 +60,12 @@ internal sealed class MuxWebhookProcessor(
                 null,
                 null),
             // Mux does not expose a reliable stored size here, so size stays null.
+            // Asset events from a direct upload carry the upload_id, which lets
+            // the handler reject events that belong to an older upload.
             "video.asset.ready" => new VideoWebhookEvent(
                 VideoWebhookAction.Ready,
                 lessonId,
-                null,
+                data.UploadId,
                 data.Id,
                 playbackId,
                 (int)Math.Round(data.Duration ?? 0),
@@ -71,7 +73,7 @@ internal sealed class MuxWebhookProcessor(
             "video.asset.errored" => new VideoWebhookEvent(
                 VideoWebhookAction.Failed,
                 lessonId,
-                null,
+                data.UploadId,
                 data.Id,
                 playbackId,
                 null,
@@ -120,6 +122,7 @@ internal sealed class MuxWebhookProcessor(
     private sealed record MuxWebhookData(
         string? Id,
         string? AssetId,
+        string? UploadId,
         string? Passthrough,
         double? Duration,
         List<MuxPlaybackId>? PlaybackIds);

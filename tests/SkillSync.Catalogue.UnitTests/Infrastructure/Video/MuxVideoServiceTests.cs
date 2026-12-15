@@ -161,6 +161,47 @@ public class MuxVideoServiceTests
     }
 
     [Fact]
+    public async Task GetUploadStatusAsync_WhenUploadIsGone_ReturnsFailed()
+    {
+        var handler = new StubHandler(_ => JsonResponse(
+            HttpStatusCode.NotFound,
+            """{"error":{"message":"not found"}}"""));
+        var service = CreateService(handler);
+
+        var result = await service.GetUploadStatusAsync("upload_gone", CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(VideoAssetStateKind.Failed, result.Value.Kind);
+        Assert.Equal(1, handler.CallCount);
+    }
+
+    [Fact]
+    public async Task CancelUploadAsync_UsesPutOnTheCancelPath()
+    {
+        var handler = new StubHandler(_ => JsonResponse(
+            HttpStatusCode.OK,
+            """{"data":{"id":"upload_real_1","status":"cancelled"}}"""));
+        var service = CreateService(handler);
+
+        var result = await service.CancelUploadAsync("upload_real_1", CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(HttpMethod.Put, handler.Method);
+        Assert.Equal("https://api.mux.com/video/v1/uploads/upload_real_1/cancel", handler.Uri);
+    }
+
+    [Fact]
+    public async Task CancelUploadAsync_WhenMuxReturns403_ReturnsFailure()
+    {
+        var handler = new StubHandler(_ => JsonResponse(HttpStatusCode.Forbidden, """{}"""));
+        var service = CreateService(handler);
+
+        var result = await service.CancelUploadAsync("upload_real_1", CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+    }
+
+    [Fact]
     public async Task FakeGetUploadStatusAsync_ReturnsStableFakeAssetAndPlaybackIds()
     {
         var lessonId = Guid.NewGuid();

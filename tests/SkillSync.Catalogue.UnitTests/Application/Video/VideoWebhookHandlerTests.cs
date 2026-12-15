@@ -139,7 +139,7 @@ public class VideoWebhookHandlerTests
         SetupLookup(course, lesson);
 
         var result = await CreateHandler().Handle(
-            WebhookCommand("ready", lesson.Id, lesson.VideoAssetId, lesson.VideoPlaybackId),
+            WebhookCommand("ready", lesson.Id, lesson.VideoAssetId, lesson.VideoPlaybackId, uploadId: lesson.VideoUploadId),
             CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -174,7 +174,7 @@ public class VideoWebhookHandlerTests
         SetupLookup(course, lesson);
 
         var result = await CreateHandler().Handle(
-            WebhookCommand("failed", lesson.Id, lesson.VideoAssetId, null),
+            WebhookCommand("failed", lesson.Id, lesson.VideoAssetId, null, uploadId: lesson.VideoUploadId),
             CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -217,6 +217,63 @@ public class VideoWebhookHandlerTests
         Assert.Equal(CatalogueErrors.TemporaryWebhookFailure, result.Error);
     }
 
+    [Fact]
+    public async Task Handle_WhenEventBelongsToOlderUpload_IsIgnored()
+    {
+        var course = DraftWithUploadingLesson(out var lesson);
+        Assert.True(course.AttachVideoAsset(lesson.Id, "mux-upload-2").IsSuccess);
+        SetupLookup(course, lesson);
+
+        var result = await CreateHandler().Handle(
+            WebhookCommand("asset_created", lesson.Id, AssetId, PlaybackId, uploadId: "mux-upload-1"),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(VideoStatus.Uploading, lesson.VideoStatus);
+        Assert.Null(lesson.VideoAssetId);
+
+        await _repository.DidNotReceive()
+            .SaveChangesAsync(Arg.Any<Course>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenEventBelongsToCurrentUpload_IsApplied()
+    {
+        var course = DraftWithUploadingLesson(out var lesson);
+        Assert.True(course.AttachVideoAsset(lesson.Id, "mux-upload-2").IsSuccess);
+        SetupLookup(course, lesson);
+
+        var result = await CreateHandler().Handle(
+            WebhookCommand("asset_created", lesson.Id, AssetId, PlaybackId, uploadId: "mux-upload-2"),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(VideoStatus.Processing, lesson.VideoStatus);
+        Assert.Equal(AssetId, lesson.VideoAssetId);
+
+        await _repository.Received(1)
+            .SaveChangesAsync(course, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenAssetEventWithoutUploadIdHasDifferentAssetId_IsIgnored()
+    {
+        var course = DraftWithUploadingLesson(out var lesson);
+        Assert.True(course.ApplyVideoAssetCreated(lesson.Id, "mux-asset-current", PlaybackId).IsSuccess);
+        SetupLookup(course, lesson);
+
+        var result = await CreateHandler().Handle(
+            WebhookCommand("ready", lesson.Id, "mux-asset-old", "mux-playback-old", uploadId: null),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(VideoStatus.Processing, lesson.VideoStatus);
+        Assert.Equal("mux-asset-current", lesson.VideoAssetId);
+
+        await _repository.DidNotReceive()
+            .SaveChangesAsync(Arg.Any<Course>(), Arg.Any<CancellationToken>());
+    }
+
     private void SetupLookup(Course course, Lesson lesson)
     {
         _repository
@@ -236,15 +293,17 @@ public class VideoWebhookHandlerTests
         string? assetId,
         string? playbackId,
         int lengthSeconds = 0,
-        long? sizeBytes = null)
+        long? sizeBytes = null,
+        string? uploadId = UploadId)
     {
         var sizePart = sizeBytes is null ? string.Empty : $",\"sizeBytes\":{sizeBytes}";
         var playbackPart = playbackId is null ? string.Empty : $",\"playbackId\":\"{playbackId}\"";
         var assetPart = assetId is null ? string.Empty : $",\"assetId\":\"{assetId}\"";
+        var uploadPart = uploadId is null ? string.Empty : $",\"uploadId\":\"{uploadId}\"";
 
         return new HandleVideoWebhookCommand(
             "t=0,v1=signature",
-            $$"""{"action":"{{action}}","lessonId":"{{lessonId}}","uploadId":"{{UploadId}}"{{assetPart}}{{playbackPart}},"lengthSeconds":{{lengthSeconds}}{{sizePart}}}""");
+            $$"""{"action":"{{action}}","lessonId":"{{lessonId}}"{{uploadPart}}{{assetPart}}{{playbackPart}},"lengthSeconds":{{lengthSeconds}}{{sizePart}}}""");
     }
 
     private static Course DraftWithUploadingLesson(out Lesson lesson)

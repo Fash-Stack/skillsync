@@ -21,6 +21,11 @@ internal sealed class HandleVideoWebhookHandler(
         new EventId(1, "MuxWebhookUnknownLesson"),
         "Mux webhook ignored: no lesson found for {Identifiers}.");
 
+    private static readonly Action<ILogger, Guid, Exception?> StaleUpload = LoggerMessage.Define<Guid>(
+        LogLevel.Warning,
+        new EventId(2, "MuxWebhookStaleUpload"),
+        "Mux webhook ignored: it belongs to an older upload or asset for lesson {LessonId}.");
+
     public async Task<Result> Handle(HandleVideoWebhookCommand command, CancellationToken cancellationToken)
     {
         var outcome = await webhookProcessor.ProcessAsync(
@@ -59,6 +64,14 @@ internal sealed class HandleVideoWebhookHandler(
             string.IsNullOrWhiteSpace(@event.AssetId))
         {
             return Result.Failure(CatalogueErrors.InvalidWebhookPayload);
+        }
+
+        // An event from an upload that the lesson no longer points to must not
+        // attach its asset to the lesson.
+        if (BelongsToOlderUploadOrAsset(@event, lesson))
+        {
+            StaleUpload(logger, lesson.Id, null);
+            return Result.Success();
         }
 
         // Duplicate / late events: already applied, or would move backwards.
@@ -121,6 +134,20 @@ internal sealed class HandleVideoWebhookHandler(
 
         return course.FindLessonByVideoAsset(@event.AssetId)
                ?? course.FindLessonByVideoUpload(@event.UploadId);
+    }
+
+    private static bool BelongsToOlderUploadOrAsset(VideoWebhookEvent @event, Lesson lesson)
+    {
+        if (!string.IsNullOrWhiteSpace(@event.UploadId))
+        {
+            return !string.Equals(lesson.VideoUploadId, @event.UploadId, StringComparison.Ordinal);
+        }
+
+        // Asset events normally carry upload_id. Without it, a known asset id
+        // that differs from the lesson's asset id is the only signal we have.
+        return !string.IsNullOrWhiteSpace(@event.AssetId) &&
+               !string.IsNullOrWhiteSpace(lesson.VideoAssetId) &&
+               !string.Equals(lesson.VideoAssetId, @event.AssetId, StringComparison.Ordinal);
     }
 
     private static bool IsDuplicateOrBackwards(VideoWebhookEvent @event, Lesson lesson) =>

@@ -9,6 +9,12 @@ internal sealed class FakeVideoService : IVideoService
 {
     public static readonly TimeSpan PlayLinkLifetime = TimeSpan.FromHours(1);
 
+    public List<string> CancelledUploadIds { get; } = [];
+
+    public string? NextUploadId { get; set; }
+
+    public DomainError? CancelFailure { get; set; }
+
     public static string UploadIdFor(Guid lessonId) => $"fake-upload-{lessonId:D}";
 
     public static string AssetIdFor(Guid lessonId) => $"fake-asset-{lessonId:D}";
@@ -20,9 +26,11 @@ internal sealed class FakeVideoService : IVideoService
         if (lessonId == Guid.Empty)
             return Task.FromResult(Result.Failure<VideoUploadTicket>(CatalogueErrors.LessonNotFound));
 
+        var uploadId = NextUploadId ?? UploadIdFor(lessonId);
+
         var ticket = new VideoUploadTicket(
-            UploadIdFor(lessonId),
-            new Uri($"https://video.fake.local/upload/{lessonId:D}"));
+            uploadId,
+            new Uri($"https://video.fake.local/upload/{uploadId}"));
 
         return Task.FromResult(Result.Success(ticket));
     }
@@ -78,5 +86,17 @@ internal sealed class FakeVideoService : IVideoService
             return Task.FromResult(Result.Failure(CatalogueErrors.VideoNotFound));
 
         return Task.FromResult(Result.Success());
+    }
+
+    public Task<Result> CancelUploadAsync(string uploadId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(uploadId))
+            return Task.FromResult(Result.Failure(CatalogueErrors.VideoNotFound));
+
+        CancelledUploadIds.Add(uploadId);
+
+        return Task.FromResult(CancelFailure is null
+            ? Result.Success()
+            : Result.Failure(CancelFailure));
     }
 }

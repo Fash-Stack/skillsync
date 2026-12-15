@@ -82,6 +82,23 @@ public class CourseVideoTests
     }
 
     [Fact]
+    public void AttachVideoAsset_WhenUploading_ReplacesUploadId()
+    {
+        var course = Draft();
+        var lessonId = course.Sections.First().Lessons.First().Id;
+
+        Assert.True(course.AttachVideoAsset(lessonId, "mux-upload-1").IsSuccess);
+
+        var result = course.AttachVideoAsset(lessonId, "mux-upload-2");
+
+        Assert.True(result.IsSuccess);
+
+        var lesson = course.Sections.First().Lessons.First();
+        Assert.Equal(VideoStatus.Uploading, lesson.VideoStatus);
+        Assert.Equal("mux-upload-2", lesson.VideoUploadId);
+    }
+
+    [Fact]
     public void AttachVideoAsset_WhenLessonMissing_ReturnsLessonNotFound()
     {
         var result = Draft().AttachVideoAsset(Guid.NewGuid(), "mux-upload-1");

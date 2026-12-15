@@ -32,4 +32,6 @@ internal interface IVideoService
     Task<Result<VideoAssetState>> GetUploadStatusAsync(string uploadId, CancellationToken cancellationToken);
 
     Task<Result> DeleteVideoAsync(string assetId, CancellationToken cancellationToken);
+
+    Task<Result> CancelUploadAsync(string uploadId, CancellationToken cancellationToken);
 }

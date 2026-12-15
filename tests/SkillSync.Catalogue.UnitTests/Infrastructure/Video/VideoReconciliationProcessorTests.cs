@@ -243,5 +243,8 @@ public class VideoReconciliationProcessorTests
 
         public Task<Result> DeleteVideoAsync(string assetId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+
+        public Task<Result> CancelUploadAsync(string uploadId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 }
